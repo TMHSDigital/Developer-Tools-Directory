@@ -99,7 +99,11 @@ def _read_meta_version(repo_root: Path) -> Version:
     raw = (repo_root / "STANDARDS_VERSION").read_text(encoding="utf-8").strip()
     v = parse_version(raw)
     if v is None:
-        raise SystemExit(f"meta-repo STANDARDS_VERSION is not a valid semver: {raw!r}")
+        print(
+            f"error: meta-repo STANDARDS_VERSION is not a valid semver: {raw!r}",
+            file=sys.stderr,
+        )
+        raise SystemExit(2)
     return v
 
 
@@ -368,8 +372,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
 
     try:
         meta_version = _read_meta_version(meta_repo_path)
-    except SystemExit:
-        raise
+    except SystemExit as exc:
+        return int(exc.code) if exc.code is not None else 2
     except Exception as exc:  # pragma: no cover - defensive
         print(f"error: cannot read STANDARDS_VERSION: {exc}", file=sys.stderr)
         return 2
