@@ -231,6 +231,14 @@ def _build_snapshots(
     required_refs_path: Optional[Path],
     gh_token: Optional[str],
 ) -> List[RepoSnapshot]:
+    if config_path is None:
+        config_path = meta_repo_path / "standards" / "drift-checker.config.json"
+        if not config_path.is_file():
+            print(
+                f"warning: config not found at {config_path}; using permissive defaults",
+                file=sys.stderr,
+            )
+
     try:
         cfg = load_config(config_path)
     except ConfigError as exc:
