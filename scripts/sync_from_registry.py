@@ -429,8 +429,13 @@ def load_existing_search_index(
         return {}
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
-    except (ValueError, OSError):
-        return {}
+        if not isinstance(data, list):
+            raise ValueError("expected a JSON array")
+    except (ValueError, OSError) as exc:
+        raise SystemExit(
+            f"Cannot parse existing search index {path}: {exc}. "
+            "Refusing to overwrite it."
+        ) from exc
     return {e["slug"]: e for e in data if isinstance(e, dict) and e.get("slug")}
 
 
