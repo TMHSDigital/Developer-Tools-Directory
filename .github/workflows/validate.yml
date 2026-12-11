@@ -276,10 +276,30 @@ jobs:
 
       - name: No committed secrets
         run: |
-          if git ls-files | grep -E '(^|/)\.env$|secrets\.json$|\.pem$|\.key$|\.p12$' ; then
+          if git ls-files | grep -E '(^|/)\.env$|(^|/)\.env\..+$|secrets\.json$|credentials\.json$|\.pem$|\.key$|\.p12$|\.pfx$|(^|/)\.npmrc$|(^|/)\.pypirc$|(^|/)id_(rsa|ed25519|ecdsa)$' ; then
             echo "::error::Credential file committed. Remove and rotate any exposed secret."
             exit 1
           fi
+
+      # File names alone miss a token pasted into an ordinary file. gitleaks
+      # scans the content of every tracked file. The binary is a pinned
+      # release verified against its published SHA-256 before it runs.
+      - name: No secrets in file contents (gitleaks)
+        env:
+          GITLEAKS_VERSION: 8.30.1
+          GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+        run: |
+          set -euo pipefail
+          tarball="gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          curl -fsSL -o "$RUNNER_TEMP/$tarball" \
+            "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/${tarball}"
+          echo "${GITLEAKS_SHA256}  $RUNNER_TEMP/$tarball" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/$tarball" -C "$RUNNER_TEMP" gitleaks
+          # Scan exactly what is tracked, not runner leftovers.
+          scan_dir="$RUNNER_TEMP/tracked"
+          mkdir -p "$scan_dir"
+          git archive HEAD | tar -x -C "$scan_dir"
+          "$RUNNER_TEMP/gitleaks" dir "$scan_dir" --redact --no-banner --exit-code 1
 
   version-bump-check:
     permissions:
