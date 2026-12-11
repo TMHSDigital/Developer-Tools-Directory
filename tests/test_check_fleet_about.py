@@ -1,6 +1,10 @@
 """Tests for scripts/check_fleet_about.py (report-only About drift)."""
 from __future__ import annotations
 
+import subprocess
+
+import pytest
+
 from scripts import check_fleet_about as cfa
 
 ENTRY = {
@@ -53,3 +57,18 @@ def test_unreadable_repo_and_archived_skip():
     report = cfa.check([ENTRY, {**ENTRY, "repo": "TMHSDigital/Old", "status": "archived"}], fetch=lambda repo: None)
     assert list(report) == ["TMHSDigital/Sample"]
     assert "could not read" in report["TMHSDigital/Sample"][0]
+
+
+@pytest.mark.parametrize(
+    "error",
+    [subprocess.TimeoutExpired(["gh", "repo", "view"], 60), FileNotFoundError("gh unavailable")],
+    ids=["timeout", "missing-gh"],
+)
+def test_fetch_repo_warns_on_subprocess_error(monkeypatch, capsys, error):
+    def fail_run(*args, **kwargs):
+        raise error
+
+    monkeypatch.setattr(cfa.subprocess, "run", fail_run)
+
+    assert cfa.fetch_repo(ENTRY["repo"]) is None
+    assert f"warning: could not read repository {ENTRY['repo']}: {error}" in capsys.readouterr().err
