@@ -593,3 +593,21 @@ def test_generated_validate_workflow_passes_on_render(rendered, label):
 
 if __name__ == "__main__":
     raise SystemExit(pytest.main([__file__, "-v"]))
+
+
+@pytest.mark.parametrize("label", sorted(_CASES))
+def test_label_sync_matches_the_hardened_meta_workflow(rendered, label):
+    """#187: the generated label-sync skips fork PRs, holds its permissions
+    at job level, keeps ${{ }} out of run:, and creates labels only when
+    missing (no --force recoloring)."""
+    yaml = pytest.importorskip("yaml")
+    doc = yaml.safe_load((rendered[label] / ".github" / "workflows" / "label-sync.yml").read_text(encoding="utf-8"))
+    assert doc["permissions"] == {}
+    job = doc["jobs"]["label"]
+    assert job["if"] == "github.event.pull_request.head.repo.full_name == github.repository"
+    assert job["permissions"] == {"contents": "read", "pull-requests": "write"}
+    for step in job["steps"]:
+        run = step.get("run", "")
+        assert "${{" not in run, step.get("name")
+        assert "--force" not in run
+    assert 'grep -qx "$label"' in job["steps"][-1]["run"]
