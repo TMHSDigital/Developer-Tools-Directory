@@ -2,7 +2,7 @@ from pathlib import Path
 
 from scripts.drift_check.semver import parse_version
 from scripts.drift_check.snapshot import build_local_snapshot
-from scripts.drift_check.types import DriftConfig
+from scripts.drift_check.models import DriftConfig
 
 from tests.conftest import FIXTURES
 

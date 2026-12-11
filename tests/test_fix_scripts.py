@@ -7,7 +7,7 @@ from pathlib import Path
 
 from scripts.drift_check import cli
 from scripts.drift_check.semver import parse_version
-from scripts.drift_check.types import Finding, RepoConfig, RepoSnapshot
+from scripts.drift_check.models import Finding, RepoConfig, RepoSnapshot
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 SCRIPTS_DIR = REPO_ROOT / "scripts"

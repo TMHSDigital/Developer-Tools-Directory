@@ -37,7 +37,7 @@ from pathlib import Path
 from typing import List, Optional, Sequence
 
 from .signals import _classify_by_name  # reuse path -> format classifier
-from .types import Pragma
+from .models import Pragma
 
 
 _HTML_PRAGMA_RE = re.compile(

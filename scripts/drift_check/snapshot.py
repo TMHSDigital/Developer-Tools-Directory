@@ -35,7 +35,7 @@ from typing import Dict, Iterator, Optional, Tuple
 
 from .pragma import extract_pragmas
 from .signals import detect_signal
-from .types import (
+from .models import (
     DriftConfig,
     FileSnapshot,
     RepoSnapshot,

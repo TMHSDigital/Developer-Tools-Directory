@@ -17,7 +17,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 
 from drift_check.checks.required_workflows import RequiredWorkflowsCheck
-from drift_check.types import (
+from drift_check.models import (
     Finding,
     RepoConfig,
     RepoSnapshot,

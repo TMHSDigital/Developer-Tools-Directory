@@ -7,7 +7,7 @@ import json
 import pytest
 
 from scripts.drift_check import cli
-from scripts.drift_check.types import Finding
+from scripts.drift_check.models import Finding
 from tests.test_drift_check_sticky_scope import _run_step
 
 

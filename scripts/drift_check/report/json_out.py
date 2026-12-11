@@ -20,7 +20,7 @@ import json
 from datetime import datetime, timezone
 from typing import Iterable, Sequence
 
-from ..types import Finding, RepoSnapshot
+from ..models import Finding, RepoSnapshot
 
 
 def render(

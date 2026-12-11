@@ -15,7 +15,7 @@ from scripts.drift_check.report.issue import (
     upsert_sticky_issue,
 )
 from scripts.drift_check.semver import parse_version
-from scripts.drift_check.types import (
+from scripts.drift_check.models import (
     Finding,
     RepoConfig,
     RepoSnapshot,

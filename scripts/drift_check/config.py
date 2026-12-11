@@ -1,7 +1,7 @@
 """Load ``standards/drift-checker.config.json`` (Decision 6).
 
 The config has three tiers (globals, types, repos). ``DriftConfig.resolve``
-in ``types.py`` merges them for a given slug/type; this module is just the
+in ``models.py`` merges them for a given slug/type; this module is just the
 loader.
 
 Missing file is not an error - the whole point of the config is to
@@ -15,7 +15,7 @@ import json
 from pathlib import Path
 from typing import Mapping
 
-from .types import DriftConfig
+from .models import DriftConfig
 
 
 DEFAULT_CONFIG_PATH = Path("standards/drift-checker.config.json")

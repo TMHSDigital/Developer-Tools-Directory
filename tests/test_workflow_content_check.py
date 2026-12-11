@@ -16,7 +16,7 @@ from scripts.drift_check.checks.workflow_content import (
 from scripts.drift_check.cli import _run_checks
 from scripts.drift_check.semver import parse_version
 from scripts.drift_check.snapshot import build_local_snapshot
-from scripts.drift_check.types import DriftConfig, RepoConfig, RepoSnapshot
+from scripts.drift_check.models import DriftConfig, RepoConfig, RepoSnapshot
 from tests.conftest import REPO_ROOT
 
 META = parse_version("1.20.0")

@@ -26,7 +26,7 @@ import subprocess
 from datetime import datetime, timezone
 from typing import Callable, Iterable, Literal, Optional, Sequence
 
-from ..types import Finding, RepoSnapshot
+from ..models import Finding, RepoSnapshot
 from . import markdown as md_renderer
 
 
