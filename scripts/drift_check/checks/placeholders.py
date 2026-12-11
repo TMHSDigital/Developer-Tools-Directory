@@ -18,7 +18,7 @@ from __future__ import annotations
 
 from typing import Iterable, List, Tuple
 
-from ..types import Finding, RepoSnapshot
+from ..models import Finding, RepoSnapshot
 
 NAME = "placeholders"
 

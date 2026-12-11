@@ -68,7 +68,7 @@ def test_all_expands_live_repos(capsys, meta_repo: Path):
 
     def fake_remote(repo_slug, **kw):
         seen.append((repo_slug, kw["owner"]))
-        from scripts.drift_check.types import RepoConfig, RepoSnapshot
+        from scripts.drift_check.models import RepoConfig, RepoSnapshot
         return RepoSnapshot(
             slug=repo_slug,
             repo_type="cursor-plugin",
@@ -93,7 +93,7 @@ def test_remote_slug_without_owner_defaults_to_TMHSDigital(meta_repo: Path):
 
     def fake_remote(repo_slug, **kw):
         seen.append((repo_slug, kw["owner"]))
-        from scripts.drift_check.types import RepoConfig, RepoSnapshot
+        from scripts.drift_check.models import RepoConfig, RepoSnapshot
         return RepoSnapshot(
             slug=repo_slug, repo_type="cursor-plugin", files={},
             meta_version=kw["meta_version"], meta_commit=kw["meta_commit"],
@@ -110,7 +110,7 @@ def test_remote_slug_with_owner_parses(meta_repo: Path):
 
     def fake_remote(repo_slug, **kw):
         seen.append((repo_slug, kw["owner"]))
-        from scripts.drift_check.types import RepoConfig, RepoSnapshot
+        from scripts.drift_check.models import RepoConfig, RepoSnapshot
         return RepoSnapshot(
             slug=repo_slug, repo_type="cursor-plugin", files={},
             meta_version=kw["meta_version"], meta_commit=kw["meta_commit"],
@@ -128,7 +128,7 @@ def test_token_env_fallback(meta_repo: Path, monkeypatch):
 
     def fake_remote(repo_slug, **kw):
         seen.append(kw["gh_token"])
-        from scripts.drift_check.types import RepoConfig, RepoSnapshot
+        from scripts.drift_check.models import RepoConfig, RepoSnapshot
         return RepoSnapshot(
             slug=repo_slug, repo_type="cursor-plugin", files={},
             meta_version=kw["meta_version"], meta_commit=kw["meta_commit"],

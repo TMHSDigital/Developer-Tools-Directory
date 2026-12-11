@@ -29,7 +29,7 @@ from __future__ import annotations
 import re
 from typing import Iterable, List, Tuple
 
-from ..types import Finding, RepoSnapshot
+from ..models import Finding, RepoSnapshot
 
 
 NAME = "broken-refs"

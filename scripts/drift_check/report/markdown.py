@@ -21,7 +21,7 @@ from __future__ import annotations
 
 from typing import Iterable, List, Sequence
 
-from ..types import Finding, RepoSnapshot
+from ..models import Finding, RepoSnapshot
 
 
 def render(

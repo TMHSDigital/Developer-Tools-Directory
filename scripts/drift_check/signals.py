@@ -30,7 +30,7 @@ from pathlib import Path
 from typing import Optional
 
 from .semver import parse_version
-from .types import SignalFormat, SignalResult
+from .models import SignalFormat, SignalResult
 
 
 BOM = b"\xef\xbb\xbf"

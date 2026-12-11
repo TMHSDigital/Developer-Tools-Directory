@@ -38,7 +38,7 @@ import re
 from pathlib import Path
 from typing import Iterable, List, Set, Tuple
 
-from ..types import Finding, RepoSnapshot
+from ..models import Finding, RepoSnapshot
 
 
 NAME = "stale-counts"

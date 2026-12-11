@@ -1,5 +1,5 @@
 from scripts.drift_check.semver import compare_policy, parse_version
-from scripts.drift_check.types import Version
+from scripts.drift_check.models import Version
 
 
 def v(s: str) -> Version:

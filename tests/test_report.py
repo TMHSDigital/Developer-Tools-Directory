@@ -5,7 +5,7 @@ from pathlib import Path
 from scripts.drift_check.report import json_out, markdown
 from scripts.drift_check.semver import parse_version
 from scripts.drift_check.snapshot import build_local_snapshot
-from scripts.drift_check.types import DriftConfig, Finding
+from scripts.drift_check.models import DriftConfig, Finding
 
 from tests.conftest import FIXTURES
 

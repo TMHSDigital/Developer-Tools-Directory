@@ -2,7 +2,7 @@
 acceptance criteria:
 
     0 - no drift (no errors, no warnings)
-    1 - drift found (at least one error OR warning)
+    1 - drift found (an error, or a warning unless --fail-on error)
     2 - tool error (config malformed, repo path missing, etc.)
 
 Invocation::
@@ -19,12 +19,9 @@ from __future__ import annotations
 
 import sys as _sys
 # When invoked as `python scripts/drift_check/cli.py`, Python prepends the
-# script's own directory to sys.path[0]. Our package contains a `types.py`
-# which then shadows stdlib `types` (e.g. `from types import GenericAlias`
-# inside enum). Scrub it before any further imports run. Detected when the
-# composite action ran on a Linux runner (different startup imports than
-# our Windows dev box). Same module-shadowing class as Session A's
-# `signal.py -> signals.py` rename.
+# script's own directory to sys.path[0], where a module named like a stdlib
+# one would shadow it (the package's former `types.py` did, before it became
+# `models.py`, #192). Scrub it before any further imports run.
 if _sys.path and _sys.path[0].rstrip("/\\").endswith("drift_check"):
     _sys.path.pop(0)
 
@@ -35,58 +32,34 @@ import sys
 from pathlib import Path
 from typing import List, Optional, Sequence
 
-# Allow both `python -m scripts.drift_check.cli` and
-# `python scripts/drift_check/cli.py` invocations.
+# One import block for both `python -m scripts.drift_check.cli` and
+# `python scripts/drift_check/cli.py`: the script form puts the repo root on
+# sys.path so the absolute imports below resolve the same way.
 if __package__ in (None, ""):
-    sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-    from drift_check.checks import (  # type: ignore
-        BrokenRefsCheck,
-        RequiredRefsCheck,
-        RequiredWorkflowsCheck,
-        StaleCountsCheck,
-        VersionSignalCheck,
-        PlaceholdersCheck,
-        WorkflowContentCheck,
-    )
-    from drift_check.checks.required_refs import (  # type: ignore
-        RequiredRefsError,
-        load_required_refs,
-    )
-    from drift_check.config import ConfigError, load_config  # type: ignore
-    from validate_registry import FLEET_LIVE_STATUSES  # type: ignore
-    from drift_check.report import gh_summary, issue, json_out, markdown  # type: ignore
-    from drift_check.semver import parse_version  # type: ignore
-    from drift_check.signals import _classify_by_name  # type: ignore
-    from drift_check.snapshot import (  # type: ignore
-        RemoteSnapshotError,
-        build_local_snapshot,
-        build_remote_snapshot,
-        list_meta_standards,
-    )
-    from drift_check.types import Finding, RepoSnapshot, Version  # type: ignore
-else:
-    from .checks import (
-        BrokenRefsCheck,
-        RequiredRefsCheck,
-        RequiredWorkflowsCheck,
-        StaleCountsCheck,
-        VersionSignalCheck,
-        PlaceholdersCheck,
-        WorkflowContentCheck,
-    )
-    from .checks.required_refs import RequiredRefsError, load_required_refs
-    from .config import ConfigError, load_config
-    from ..validate_registry import FLEET_LIVE_STATUSES
-    from .report import gh_summary, issue, json_out, markdown
-    from .semver import parse_version
-    from .signals import _classify_by_name
-    from .snapshot import (
-        RemoteSnapshotError,
-        build_local_snapshot,
-        build_remote_snapshot,
-        list_meta_standards,
-    )
-    from .types import Finding, RepoSnapshot, Version
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+
+from scripts.drift_check.checks import (  # noqa: E402
+    BrokenRefsCheck,
+    PlaceholdersCheck,
+    RequiredRefsCheck,
+    RequiredWorkflowsCheck,
+    StaleCountsCheck,
+    VersionSignalCheck,
+    WorkflowContentCheck,
+)
+from scripts.drift_check.checks.required_refs import RequiredRefsError, load_required_refs  # noqa: E402
+from scripts.drift_check.config import ConfigError, load_config  # noqa: E402
+from scripts.drift_check.models import Finding, RepoSnapshot, Version  # noqa: E402
+from scripts.drift_check.report import gh_summary, issue, json_out, markdown  # noqa: E402
+from scripts.drift_check.semver import parse_version  # noqa: E402
+from scripts.drift_check.signals import _classify_by_name  # noqa: E402
+from scripts.drift_check.snapshot import (  # noqa: E402
+    RemoteSnapshotError,
+    build_local_snapshot,
+    build_remote_snapshot,
+    list_meta_standards,
+)
+from scripts.validate_registry import FLEET_LIVE_STATUSES  # noqa: E402
 
 
 # The stamper scripts ship in this repo: scripts/add_frontmatter.py and
