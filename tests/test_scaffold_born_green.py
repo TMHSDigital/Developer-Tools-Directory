@@ -458,6 +458,40 @@ def test_pages_pins_site_template_and_requirements(rendered, label):
     assert "pip install Jinja2" not in runs
 
 
+# #202: dependency code never runs in the job that can mint an OIDC token.
+_LIBRARY_LABELS = [
+    lbl for lbl, c in _CASES.items() if c["type"] == "mcp-server" and not c.get("deployed_service")
+]
+
+
+@pytest.mark.parametrize("label", _LIBRARY_LABELS)
+def test_publish_isolates_id_token_from_dependency_code(rendered, label):
+    yaml = pytest.importorskip("yaml")
+    wf = yaml.safe_load(
+        (rendered[label] / ".github" / "workflows" / "publish.yml").read_text(encoding="utf-8")
+    )
+    assert not wf.get("permissions"), "publish.yml must grant permissions per job, not at the top"
+    token_jobs = []
+    for name, job in wf["jobs"].items():
+        runs = "\n".join(s.get("run") or "" for s in job.get("steps") or [])
+        if (job.get("permissions") or {}).get("id-token") == "write":
+            token_jobs.append(name)
+            for banned in ("npm ci", "npm run", "npm test", "npm pack"):
+                assert banned not in runs, f"{name} has id-token and runs {banned!r}"
+            installs = [ln.strip() for ln in runs.splitlines() if "npm install" in ln]
+            assert all("-g --ignore-scripts npm@^" in ln for ln in installs), installs
+            assert "npm publish" in runs and "--ignore-scripts" in runs
+        else:
+            if "npm ci" in runs:
+                assert "npm ci --ignore-scripts" in runs
+                assert "package-lock.json is missing" in runs, "build must require a lockfile"
+                assert "npm install;" not in runs and "else npm install" not in runs
+    assert token_jobs == ["publish"], f"exactly one job may hold id-token: {token_jobs}"
+    assert "npm@latest" not in (rendered[label] / ".github" / "workflows" / "publish.yml").read_text(
+        encoding="utf-8"
+    )
+
+
 # Born green means the generated repo's own CI passes on first push, not only
 # the drift checker. Run every shell step of the generated validate.yml
 # against the render (#205: the empty plugin failed its skill check).

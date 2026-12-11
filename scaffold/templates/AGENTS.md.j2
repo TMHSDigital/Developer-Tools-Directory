@@ -94,7 +94,7 @@ This is a deployed-service archetype: there is no npm package and no `publish.ym
 
 ### `publish.yml` (runs on release published or workflow_dispatch)
 
-Publishes the package to npm.
+Publishes the package to npm in two jobs. `build` (no OIDC token) requires a committed `package-lock.json`, runs `npm ci --ignore-scripts`, builds, tests, and packs the tarball. `publish` holds `id-token: write`, installs nothing from the project, and publishes that tarball with provenance. Commit the lockfile before your first release, or publishing stops with a clear error.
 {% endif %}
 
 ### `drift-check.yml`

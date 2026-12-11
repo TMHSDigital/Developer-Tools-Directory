@@ -59,6 +59,8 @@ ACTION_PINS = {
     "actions/upload-pages-artifact": "v5",
     "actions/deploy-pages": "v5",
     "actions/stale": "v11",
+    "actions/upload-artifact": "v7",
+    "actions/download-artifact": "v8",
 }
 NODE_MATRIX = (22, 24)
 NODE_ENGINES = ">=22.0.0"
