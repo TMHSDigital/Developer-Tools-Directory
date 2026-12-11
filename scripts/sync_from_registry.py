@@ -263,10 +263,41 @@ def render_filters(entries: list[dict[str, Any]]) -> str:
     return "\n".join(lines) + "\n"
 
 
+# Link icons for the card footers (static markup; the page script never
+# builds cards, #169).
+_REPO_SVG = (
+    '<svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 '
+    '3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23'
+    '-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87'
+    '.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64'
+    '-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 '
+    '2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 '
+    '8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>'
+)
+_DOCS_SVG = (
+    '<svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M4.72 3.22a.75.75 0 '
+    '011.06 0l3.75 3.75a.75.75 0 010 1.06l-3.75 3.75a.75.75 0 01-1.06-1.06L7.94 8 4.72 4.78a.75.75 0 '
+    '010-1.06z"/><path d="M10.72 3.22a.75.75 0 011.06 0l3.75 3.75a.75.75 0 010 1.06l-3.75 3.75a.75.75 0 '
+    '11-1.06-1.06L13.94 8l-3.22-3.22a.75.75 0 010-1.06z"/></svg>'
+)
+_NPM_SVG = (
+    '<svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M0 0v16h16V0H0zm13 '
+    '13H8V5h2.5v5.5H13V3H3v10h10V0z"/></svg>'
+)
+
+
+def _card_link(href: str, icon: str, label: str) -> str:
+    return (
+        f'<a class="card-link" href="{href}" target="_blank" rel="noopener">'
+        f'<span aria-hidden="true">{icon}</span>{label}</a>'
+    )
+
+
 def render_static_cards(entries: list[dict[str, Any]]) -> str:
-    """Server-rendered tool cards so crawlers, link unfurlers, and visitors
-    without JavaScript see the full catalog. The page script rebuilds the
-    grid from the same registry data and layers filtering on top."""
+    """The catalog's tool cards. This is the only card renderer: the page
+    script filters these cards in place and never rebuilds them (#169), so
+    crawlers, visitors without JavaScript and everyone else see the same
+    markup."""
     esc = html.escape
     out = []
     for e in entries:
@@ -306,18 +337,14 @@ def render_static_cards(entries: list[dict[str, Any]]) -> str:
             f'<span class="topic-tag">{esc(t)}</span>' for t in (e.get("topics") or [])[:5]
         )
         parts.append(f'        <div class="card-topics">{topics}</div>')
-        links = [
-            f'<a class="card-link" href="https://github.com/{esc(e["repo"])}" '
-            f'target="_blank" rel="noopener">Repository</a>'
-        ]
-        if e.get("homepage"):
-            links.append(
-                f'<a class="card-link" href="{esc(e["homepage"])}" target="_blank" rel="noopener">Docs</a>'
-            )
+        links = [_card_link(f'https://github.com/{esc(e["repo"])}', _REPO_SVG, "Repository")]
+        # Same rule as the README table: no Docs link for a tool that
+        # publishes no site.
+        if e.get("homepage") and e.get("pagesType") != "none":
+            links.append(_card_link(esc(e["homepage"]), _DOCS_SVG, "Docs"))
         if e.get("npm"):
             links.append(
-                f'<a class="card-link" href="https://www.npmjs.com/package/{esc(e["npm"])}" '
-                f'target="_blank" rel="noopener">npm</a>'
+                _card_link(f'https://www.npmjs.com/package/{esc(e["npm"])}', _NPM_SVG, "npm")
             )
         parts.append(f'        <div class="card-links">{"".join(links)}</div>')
         parts.append("      </div>")
