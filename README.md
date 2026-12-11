@@ -226,7 +226,8 @@ Developer-Tools-Directory/
   .github/
     actions/               Composite actions tool repos consume (drift-check, release-doc-sync)
     workflows/             CI/CD (validate, pages, release, release-drafter, sync, drift-check,
-                           fleet-counts, stale, codeql, dependency-review, label-sync)
+                           fleet-counts, catalog-refresh, stale, codeql, dependency-review,
+                           label-sync)
     release-drafter.yml    Release notes category config
   assets/                  Logo
   docs/                    GitHub Pages catalog site

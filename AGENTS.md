@@ -115,6 +115,10 @@ Runs the fleet drift checker (`scripts/drift_check/`, via the `.github/actions/d
 
 Clones every registry repo and fails when the `skills`/`rules`/`mcpTools` counts in `registry.json` drift (`site-template/aggregate_search.py --check-counts`).
 
+### `catalog-refresh.yml` (weekly Monday 15:00 UTC, dispatch)
+
+Rebuilds `docs/search-index.json` (and the copy embedded in `docs/index.html`) from fresh clones with `site-template/aggregate_search.py --clone`, re-runs the sync, and opens a PR when anything changed (same `SYNC_PR_TOKEN` pattern as `sync.yml`). A second, report-only job writes `scripts/check_fleet_about.py` output (GitHub About drift) to the run summary.
+
 ### `sync.yml` (push to main when `registry.json` changes)
 
 Regenerates derived artifacts and opens a PR with `peter-evans/create-pull-request`.
@@ -151,7 +155,7 @@ There is intentionally no per-tool `version` field. Tool repos release often (an
 
 ### `docs/index.html`
 
-The catalog site. It embeds a copy of the registry data in a `<script type="application/json">` tag as a fallback, and also fetches `registry.json` at runtime. The embedded copy is regenerated from `registry.json` by `scripts/sync_from_registry.py`. Do not edit the embedded block by hand.
+The catalog site. It embeds the registry data and the search index in `<script type="application/json">` blocks and fetches nothing at runtime. The embedded copy is regenerated from `registry.json` by `scripts/sync_from_registry.py`. Do not edit the embedded block by hand.
 
 ### `scripts/sync_from_registry.py`
 
@@ -256,7 +260,7 @@ Pure documentation -- no code. Each file documents a convention derived from ana
 ## When editing docs/ (catalog site)
 
 - `docs/index.html` is the single-page catalog site. It embeds a copy of `registry.json` inside a `<script type="application/json" id="registry-data">` tag as a fallback for when the direct fetch fails.
-- All CSS and JS are inline in `docs/index.html`; there is no separate stylesheet or script file. The inline script fetches `registry.json` at runtime (falling back to the embedded copy) and adds search, category and status filters, and URL state on top of cards that `sync_from_registry.py` pre-renders.
+- All CSS and JS are inline in `docs/index.html`; there is no separate stylesheet or script file. The inline script fetches nothing: it adds search, category and status filters, and URL state on top of the cards and stats that `sync_from_registry.py` pre-renders, using the embedded search index.
 - Never edit the generated regions by hand (`registry:cards`, `registry:filters`, the embedded JSON blocks, hero stats); change `registry.json` and run `python scripts/sync_from_registry.py`.
 - **No external CDN dependencies.** The site must work fully offline except for badge images. No jQuery, no Bootstrap, no Google Fonts.
 - The `pages.yml` workflow copies `registry.json` and `assets/` into `docs/` at deploy time. You do not need to manually place these files in `docs/`.
@@ -272,7 +276,7 @@ Pure documentation -- no code. Each file documents a convention derived from ana
 - **`release-drafter.yml`** auto-drafts release notes from merged PR titles/labels. Config is in `.github/release-drafter.yml`. Categories: Features, Standards, Scaffold, Bug Fixes, Documentation, CI/Infrastructure. The autolabeler assigns labels based on changed file paths.
 - **`stale.yml`** runs weekly (Sunday midnight UTC). Issues: 60-day stale, 14-day close, exempt `pinned`, `security`, `enhancement`. PRs: 30-day stale, 14-day close, exempt `pinned`, `security`, `dependencies`, `github_actions`, `python`.
 - **`codeql.yml`** runs Python security scanning on push/PR to main and weekly (Monday 06:00 UTC). Uses `github/codeql-action` v4.
-- **`drift-check.yml`** and **`fleet-counts.yml`**: see "CI/CD workflows" above.
+- **`drift-check.yml`**, **`fleet-counts.yml`** and **`catalog-refresh.yml`**: see "CI/CD workflows" above.
 - **`dependency-review.yml`** runs on PRs to main. Audits new dependencies and comments a summary in the PR. Fails on `high` severity vulnerabilities.
 - **`label-sync.yml`** runs on PR open/sync. Labels PRs based on changed paths: `standards/` -> standards, `scaffold/` -> scaffold, `docs/` -> documentation, `registry.json` -> registry, `.github/` -> ci.
 

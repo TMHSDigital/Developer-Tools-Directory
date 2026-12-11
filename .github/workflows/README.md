@@ -11,6 +11,7 @@ CI/CD for the Developer Tools Directory meta-repo. See [`standards/ci-cd.md`](..
 | `pages.yml` | Push to main (docs/, assets/, registry.json changes) | Deploy catalog site to GitHub Pages |
 | `release.yml` | Push to main (code changes) | Release when `VERSION` is ahead of latest tag; no-op if equal; fail if lower |
 | `release-drafter.yml` | PR activity and push to main | Draft release notes from PRs |
+| `catalog-refresh.yml` | Weekly schedule, manual | Rebuild the search index from fresh clones and open a PR when it changed; report GitHub About drift in the run summary |
 | `stale.yml` | Weekly schedule | Mark and close inactive issues and PRs |
 | `codeql.yml` | Push/PR to main and weekly schedule | CodeQL security scanning |
 | `dependency-review.yml` | PR to main | Audit new dependencies |
@@ -118,5 +119,5 @@ When a third-party action releases a new version:
 
 - `release-drafter/release-drafter` in `release-drafter.yml` is SHA-pinned (v7.10.0). It runs under `pull_request_target` but never checks out PR code. Dependabot proposes SHA bumps.
 - Both conventions above are enforced by `tests/test_workflow_hygiene.py` (workflows) and `tests/test_composite_action_shape.py` (composite actions).
-- `peter-evans/create-pull-request` in `sync.yml` is SHA-pinned. Update as releases land.
+- `peter-evans/create-pull-request` in `sync.yml` and `catalog-refresh.yml` is SHA-pinned. Update as releases land.
 - `sync.yml` opens its PR with `secrets.SYNC_PR_TOKEN` when set. GitHub does not start `pull_request` workflows for PRs created with the default `GITHUB_TOKEN`, so without that secret the required checks never run on the sync PR. Fallback: close and reopen the PR (or push an empty commit to `chore/registry-sync`) to trigger them. To enable, add a fine-grained PAT scoped to this repo with Contents and Pull requests read/write as the `SYNC_PR_TOKEN` Actions secret.
