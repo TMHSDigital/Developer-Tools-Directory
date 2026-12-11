@@ -23,6 +23,7 @@ def load_json(path: Path) -> dict | list:
 
 def parse_frontmatter(text: str) -> tuple[dict[str, str], str]:
     """Extract YAML frontmatter and return (metadata_dict, body_after_frontmatter)."""
+    text = text.lstrip("\ufeff")
     lines = text.splitlines(keepends=True)
     if not lines or lines[0].strip() != "---":
         return {}, text
@@ -129,6 +130,41 @@ def parse_skills(repo_root: Path) -> list[dict]:
     return results
 
 
+def _frontmatter_value(text: str, key: str) -> str:
+    """Value of *key* in the leading frontmatter block, as display text.
+
+    Handles both an inline value (``globs: ["**/*.ts", "**/*.tsx"]``) and a
+    YAML list on the following lines (``globs:`` then ``  - "**/*.ts"``),
+    which ``parse_frontmatter`` does not keep. Quotes and brackets are
+    stripped and list items are joined with ``, ``.
+    """
+    lines = text.lstrip("\ufeff").splitlines()
+    if not lines or lines[0].strip() != "---":
+        return ""
+    block = []
+    for line in lines[1:]:
+        if line.strip() == "---":
+            break
+        block.append(line)
+    for i, line in enumerate(block):
+        k, sep, val = line.partition(":")
+        if not sep or k.strip().lower() != key or line[:1].isspace():
+            continue
+        val = val.strip()
+        if val:
+            items = val.strip("[]").split(",") if val.startswith("[") else [val]
+        else:
+            items = []
+            for follow in block[i + 1:]:
+                stripped = follow.strip()
+                if not stripped.startswith("- "):
+                    break
+                items.append(stripped[2:])
+        cleaned = [it.strip().strip("'\"").strip() for it in items]
+        return ", ".join(it for it in cleaned if it)
+    return ""
+
+
 def parse_rules(repo_root: Path) -> list[dict]:
     rules_dir = repo_root / "rules"
     if not rules_dir.is_dir():
@@ -140,26 +176,19 @@ def parse_rules(repo_root: Path) -> list[dict]:
             continue
 
         text = rule_file.read_text(encoding="utf-8", errors="replace")
-        lines = text.strip().splitlines()
+        meta, body = parse_frontmatter(text)
 
         name = rule_file.stem.replace("-", " ").replace("_", " ").title()
-        description = ""
-        scope = ""
-
-        for line in lines:
-            stripped = line.strip()
-            if stripped.startswith("---"):
-                continue
-            if ":" in stripped and not description:
-                key, _, val = stripped.partition(":")
-                key_lower = key.strip().lower()
-                if key_lower == "description":
-                    description = val.strip()[:200]
-                elif key_lower in ("globs", "scope"):
-                    scope = val.strip()
-                continue
-            if stripped and not description:
-                description = stripped[:200]
+        # Key order in the frontmatter does not matter (#158: globs after
+        # description used to be dropped).
+        description = meta.get("description", "").strip().strip("'\"")[:200]
+        scope = _frontmatter_value(text, "globs") or _frontmatter_value(text, "scope")
+        if not description:
+            for line in body.splitlines():
+                stripped = line.strip()
+                if stripped and not stripped.startswith("#"):
+                    description = stripped[:200]
+                    break
 
         results.append({
             "name": name,
@@ -190,16 +219,20 @@ def parse_changelog(repo_root: Path, max_entries: int = 2) -> list[dict]:
         if heading_match:
             version = heading_match.group(1)
             date = (heading_match.group(2) or "").strip()
-            if version.lower() == "unreleased":
-                continue
             if current_entry is not None:
                 if current_section:
                     current_entry["sections"].append(current_section)
                 entries.append(current_entry)
                 if len(entries) >= max_entries:
-                    break
-            current_entry = {"version": version, "date": date, "sections": []}
+                    # Return here: falling through to the post-loop flush
+                    # appended the last section a second time (#158).
+                    return entries
             current_section = None
+            if version.lower() == "unreleased":
+                # Skip [Unreleased] and everything under it, wherever it is.
+                current_entry = None
+                continue
+            current_entry = {"version": version, "date": date, "sections": []}
             continue
 
         if current_entry is None:
@@ -218,8 +251,7 @@ def parse_changelog(repo_root: Path, max_entries: int = 2) -> list[dict]:
     if current_entry is not None:
         if current_section:
             current_entry["sections"].append(current_section)
-        if len(entries) < max_entries:
-            entries.append(current_entry)
+        entries.append(current_entry)
 
     return entries
 
