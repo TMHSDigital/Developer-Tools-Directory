@@ -266,7 +266,7 @@ The catalog site lives in `docs/` and is vanilla HTML/CSS/JS with zero dependenc
 
 The `pages.yml` workflow copies `registry.json` and `assets/` into `docs/` at deploy time, so you don't need to manually copy files.
 
-To test locally, open `docs/index.html` in a browser. The script falls back to the embedded registry data.
+To test locally, open `docs/index.html` in a browser. The page embeds all its data, so it works the same from disk as on GitHub Pages.
 
 ## How to Update the Site Template
 
