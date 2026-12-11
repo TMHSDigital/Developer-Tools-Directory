@@ -27,6 +27,11 @@
 # once the next minor ships, so bump older pins (for example @v1.9) to pick
 # up checker fixes. @main is forbidden for tool-repo callers because it would
 # break every tool-repo PR on unrelated meta-repo changes.
+#
+# The pin covers the checker code too: with meta-repo-ref unset, the inner
+# checkout uses the same ref as `uses:` (github.action_ref), so @v1.20 runs
+# v1.20 Python and @<SHA> runs that SHA. The scaffold also passes the ref
+# explicitly so generated repos do not depend on action_ref.
 # =============================================================================
 
 name: 'Agent-file drift check'
@@ -59,9 +64,9 @@ inputs:
     required: false
     default: '3.11'
   meta-repo-ref:
-    description: 'git ref of TMHSDigital/Developer-Tools-Directory to use for the checker code. Defaults to v1 (auto-maintained MAJOR floating tag, per DTD#14). Future MINORs auto-flow through this default without requiring action.yml edits.'
+    description: 'git ref of TMHSDigital/Developer-Tools-Directory to use for the checker code. Empty (default) means the same ref the caller pinned in `uses:` (github.action_ref), so @v1.20 runs v1.20 code and @<SHA> runs that SHA. If that ref cannot be determined, falls back to the floating v1 tag, never main.'
     required: false
-    default: 'v1'
+    default: ''
   caller-path:
     description: 'When mode=self, path inside GITHUB_WORKSPACE that points at the caller checkout. Defaults to "." (root).'
     required: false
@@ -88,12 +93,31 @@ runs:
     # meta-repo itself or a tool repo, we always need the checker code at
     # a known path. Use a dedicated subdirectory so we don't clobber the
     # caller's own checkout (which lives at GITHUB_WORKSPACE).
+    # The checker code must come from the same ref as this action.yml, or a
+    # caller's pin only freezes the YAML while the Python floats. Explicit
+    # input first, then the caller's `uses:` ref, then floating v1.
+    - name: Resolve checker ref
+      id: ref
+      shell: bash
+      env:
+        INPUT_REF: ${{ inputs.meta-repo-ref }}
+        ACTION_REF: ${{ github.action_ref }}
+      run: |
+        ref="${INPUT_REF:-$ACTION_REF}"
+        if [ -z "$ref" ]; then
+          ref="v1"
+          echo "::warning::could not determine the action's own ref; using floating v1"
+        fi
+        echo "ref=$ref" >> "$GITHUB_OUTPUT"
+        echo "drift checker ref: $ref"
+
     - name: Checkout drift checker
       uses: actions/checkout@v7
       with:
         repository: TMHSDigital/Developer-Tools-Directory
-        ref: ${{ inputs.meta-repo-ref }}
+        ref: ${{ steps.ref.outputs.ref }}
         path: .drift-checker
+        persist-credentials: false
 
     - name: Set up Python
       uses: actions/setup-python@v7

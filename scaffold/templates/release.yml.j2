@@ -135,13 +135,14 @@ jobs:
           "
       - name: Sync release docs
         if: steps.check.outputs.skip == 'false'
-        uses: TMHSDigital/Developer-Tools-Directory/.github/actions/release-doc-sync@v{{ meta_major }}
+        uses: TMHSDigital/Developer-Tools-Directory/.github/actions/release-doc-sync@v{{ meta_major }}.{{ meta_minor }}
         with:
 {% raw %}
           plugin-version: ${{ steps.new.outputs.version }}
           previous-version: ${{ steps.current.outputs.version }}
 {% endraw %}
-          meta-repo-ref: v{{ meta_major }}.{{ meta_minor }}.{{ meta_patch }}
+          # Same ref as the uses: pin, so action.yml and sync.py always match.
+          meta-repo-ref: v{{ meta_major }}.{{ meta_minor }}
 {% raw %}
 
       - name: Commit version bump

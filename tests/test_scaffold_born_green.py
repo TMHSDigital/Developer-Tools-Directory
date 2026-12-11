@@ -252,18 +252,20 @@ def test_standards_markers_current(rendered, label):
 def test_action_pins_derived(rendered, label):
     repo = rendered[label]
     repo_type = _CASES[label]["type"]
-    major, minor, patch = _meta_version_parts()
+    major, minor, _patch = _meta_version_parts()
     drift = (repo / ".github" / "workflows" / "drift-check.yml").read_text(encoding="utf-8")
     assert f"drift-check@v{major}.{minor}" in drift, (
         f"drift-check.yml not pinned to derived @v{major}.{minor}"
     )
     if repo_type == "cursor-plugin":
         release = (repo / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
-        assert f"release-doc-sync@v{major}" in release, (
-            f"release.yml does not consume derived release-doc-sync@v{major}"
+        assert f"release-doc-sync@v{major}.{minor}\n" in release, (
+            f"release.yml does not consume derived release-doc-sync@v{major}.{minor}"
         )
-        assert f"meta-repo-ref: v{major}.{minor}.{patch}" in release, (
-            "release.yml meta-repo-ref not pinned to derived full meta tag"
+        # #150: the script ref matches the uses: pin (see
+        # test_meta_action_code_ref_matches_uses_pin for the general check).
+        assert f"meta-repo-ref: v{major}.{minor}\n" in release, (
+            "release.yml meta-repo-ref does not match its uses: pin"
         )
 
 
@@ -412,6 +414,48 @@ def test_registration_round_trips(tmp_path, label):
 
     drift = sync_all(root, check=True)
     assert drift is False, "catalog is not sync-clean after registration"
+
+
+# #150: a tool repo's pin must cover the code the composite action runs, not
+# only its action.yml. Every generated use of a meta composite action passes
+# meta-repo-ref equal to its own @ref, and pages.yml pins the site template.
+_META_ACTION = "TMHSDigital/Developer-Tools-Directory/.github/actions/"
+
+
+def _all_steps(repo: Path):
+    yaml = pytest.importorskip("yaml")
+    for wf in sorted((repo / ".github" / "workflows").glob("*.yml")):
+        data = yaml.safe_load(wf.read_text(encoding="utf-8"))
+        for job in (data.get("jobs") or {}).values():
+            for step in job.get("steps") or []:
+                yield wf.name, step
+
+
+@pytest.mark.parametrize("label", list(_CASES))
+def test_meta_action_code_ref_matches_uses_pin(rendered, label):
+    seen = 0
+    for wf, step in _all_steps(rendered[label]):
+        uses = step.get("uses") or ""
+        if not uses.startswith(_META_ACTION):
+            continue
+        seen += 1
+        pin = uses.rsplit("@", 1)[1]
+        assert re.fullmatch(r"v\d+\.\d+", pin), f"{wf}: {uses} is not a vMAJOR.MINOR pin"
+        assert (step.get("with") or {}).get("meta-repo-ref") == pin, (
+            f"{wf}: meta-repo-ref must equal the uses: pin {pin}"
+        )
+    assert seen, "no meta composite action used"
+
+
+@pytest.mark.parametrize("label", [lbl for lbl, c in _CASES.items() if c["type"] == "cursor-plugin"])
+def test_pages_pins_site_template_and_requirements(rendered, label):
+    steps = [s for wf, s in _all_steps(rendered[label]) if wf == "pages.yml"]
+    template = next(s for s in steps if (s.get("with") or {}).get("sparse-checkout") == "site-template")
+    assert re.fullmatch(r"v\d+\.\d+", template["with"].get("ref", "")), "site-template checkout not pinned"
+    assert template["with"].get("persist-credentials") is False
+    runs = " ".join(s.get("run") or "" for s in steps)
+    assert "pip install -r _template/site-template/requirements.txt" in runs
+    assert "pip install Jinja2" not in runs
 
 
 # Born green means the generated repo's own CI passes on first push, not only

@@ -146,28 +146,26 @@ def test_action_sticky_step_does_not_swallow_rc(action_doc):
     )
 
 
-def test_meta_repo_ref_default_is_floating_major(action_doc):
-    """The meta-repo-ref input must default to a floating MAJOR tag
-    (v1, v2, ...), never a specific MINOR (v1.7) or PATCH (v1.7.5).
+def test_checker_ref_follows_the_action_pin(action_doc):
+    """#150: the checker code must come from the same ref as action.yml.
 
-    Regression guard for the bug surfaced during the v1.9.0 ecosystem
-    signal rollout: the default was hardcoded to 'v1.7' and never bumped
-    when 1.8/1.9 shipped. Tool repos consuming the action without an
-    explicit ``meta-repo-ref`` override silently checked out the meta-repo
-    at v1.7, so any tool signals past 1.7.0 produced inverse-direction
-    version-signal warnings.
-
-    Floating-major is the right granularity because DTD#14 auto-maintains
-    v1 to point at the latest 1.x.y release, so future MINORs auto-flow
-    through this default with zero action.yml edits.
+    meta-repo-ref defaults to empty; a resolve step uses the explicit input,
+    else ``github.action_ref`` (the caller's ``uses:`` ref), else a floating
+    MAJOR tag. The fallback keeps the v1.9.0 regression guard: never a stale
+    hardcoded MINOR (the old 'v1.7' default) and never main.
     """
     import re
 
-    meta_ref_default = action_doc["inputs"]["meta-repo-ref"]["default"]
-    assert re.match(r"^v\d+$", meta_ref_default), (
-        f"meta-repo-ref default must be a floating major tag (v1, v2, ...) "
-        f"per DTD#14 to avoid stale references; got {meta_ref_default!r}"
-    )
+    assert action_doc["inputs"]["meta-repo-ref"]["default"] == ""
+    steps = action_doc["runs"]["steps"]
+    resolve = next(s for s in steps if s.get("id") == "ref")
+    assert resolve["env"]["INPUT_REF"] == "${{ inputs.meta-repo-ref }}"
+    assert resolve["env"]["ACTION_REF"] == "${{ github.action_ref }}"
+    fallback = re.search(r'ref="(v[^"]*)"', resolve["run"])
+    assert fallback and re.fullmatch(r"v\d+", fallback.group(1)), "fallback must be a floating major tag"
+    checkout = next(s for s in steps if "actions/checkout" in s.get("uses", ""))
+    assert checkout["with"]["ref"] == "${{ steps.ref.outputs.ref }}"
+    assert checkout["with"]["persist-credentials"] is False
 
 
 def test_no_expressions_inside_run_blocks():
