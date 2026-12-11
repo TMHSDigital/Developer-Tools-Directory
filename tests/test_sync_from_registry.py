@@ -103,7 +103,7 @@ def test_check_detects_drift(catalog):
 
 
 def test_backslashes_in_registry_text_stay_literal(catalog):
-    desc = "Paths like C:\\dev\\x and group refs \\1 stay literal"
+    desc = "Paths like C:\\dev\\x and group refs \\1 stay literal"  # path-scan: allow (hostile input)
     root = catalog([_entry(description=desc)])
     sync.sync_all(root=root, check=False)
     readme = (root / "README.md").read_text(encoding="utf-8")

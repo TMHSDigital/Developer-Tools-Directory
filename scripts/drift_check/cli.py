@@ -7,13 +7,13 @@ acceptance criteria:
 
 Invocation::
 
-    python scripts/drift_check/cli.py --local E:\\CFX-Developer-Tools
+    python scripts/drift_check/cli.py --local /path/to/CFX-Developer-Tools
     python scripts/drift_check/cli.py --local <path> --format json
     python scripts/drift_check/cli.py --local <path> --fix
 
-``--fix`` delegates to the already-validated Phase 1 scripts under
-``E:\\.TMHS-Tool-Ecosystem-Workspace\\phase1-script`` (discoverable via
-``--fix-scripts`` for tests / alternate hosts). No git operations, no PRs.
+``--fix`` delegates to the stamper scripts that ship in this repo under
+``scripts/`` (``add_frontmatter.py``, ``add_comment_marker.py``); pass
+``--fix-scripts`` to use another copy. No git operations, no PRs.
 """
 from __future__ import annotations
 
@@ -85,7 +85,9 @@ else:
     from .types import Finding, RepoSnapshot, Version
 
 
-DEFAULT_PHASE1_SCRIPTS = Path(r"E:\.TMHS-Tool-Ecosystem-Workspace\phase1-script")
+# The stamper scripts ship in this repo: scripts/add_frontmatter.py and
+# scripts/add_comment_marker.py, one level above this package.
+DEFAULT_PHASE1_SCRIPTS = Path(__file__).resolve().parents[1]
 
 
 def _find_repo_root() -> Path:

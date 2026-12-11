@@ -102,3 +102,24 @@ def test_apply_fixes_live_inserts_missing_signal(tmp_path: Path):
     assert touched == 2
     assert "standards-version: 1.10.1" in skill.read_text(encoding="utf-8")
     assert agents.read_text(encoding="utf-8").startswith("<!-- standards-version: 1.10.1 -->")
+
+
+def test_fix_uses_in_repo_scripts_by_default(tmp_path, capsys):
+    """#154: --fix must work from a clean checkout without --fix-scripts;
+    the default points at the stampers in this repo's scripts/ dir."""
+    import shutil
+
+    assert cli.DEFAULT_PHASE1_SCRIPTS == SCRIPTS_DIR
+    assert (cli.DEFAULT_PHASE1_SCRIPTS / "add_frontmatter.py").is_file()
+    assert (cli.DEFAULT_PHASE1_SCRIPTS / "add_comment_marker.py").is_file()
+
+    repo = tmp_path / "drifted_repo"
+    shutil.copytree(REPO_ROOT / "tests" / "fixtures" / "drift_check" / "drifted_repo", repo)
+    skill = repo / "skills" / "majorminor" / "SKILL.md"
+    assert "standards-version: 1.5.0" in skill.read_text(encoding="utf-8")
+
+    rc = cli.main(["--local", str(repo), "--fix"])
+
+    current = (REPO_ROOT / "STANDARDS_VERSION").read_text(encoding="utf-8").strip()
+    assert rc != 2, capsys.readouterr().err
+    assert f"standards-version: {current}" in skill.read_text(encoding="utf-8")
