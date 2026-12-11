@@ -111,7 +111,8 @@ def _iter_counts(content: bytes) -> Iterable[Tuple[int, str, int]]:
 
 
 def _unit_is_strong(unit: str) -> bool:
-    norm = unit.rstrip("s").replace(" ", " ").strip()
+    # Collapse any run of whitespace ("MCP\n  tools") to one space.
+    norm = re.sub(r"\s+", " ", unit.rstrip("s")).strip()
     return norm in _STRONG_UNITS or norm + "s" in _STRONG_UNITS
 
 

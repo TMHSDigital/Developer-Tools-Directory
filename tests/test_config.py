@@ -66,15 +66,24 @@ def test_resolve_type_only(tmp_path: Path):
     assert resolved.skip_checks == frozenset({"required-refs"})
 
 
-def test_resolve_global_policy_override(tmp_path: Path):
+@pytest.mark.parametrize("doc", [
+    {"globals": {"signal_policy": "exact-match"}},
+    {"types": {"mcp-server": {"signal_policy": "major-only"}}},
+    {"repos": {"x": {"signal_policy": ""}}},
+])
+def test_unsupported_signal_policy_is_rejected(tmp_path: Path, doc):
+    """#192: only same-major-minor is implemented; any other value used to be
+    loaded and silently ignored."""
     p = tmp_path / "cfg.json"
-    p.write_text(
-        json.dumps({"globals": {"signal_policy": "exact-match"}}),
-        encoding="utf-8",
-    )
-    cfg = load_config(p)
-    resolved = cfg.resolve("anything", "cursor-plugin")
-    assert resolved.signal_policy == "exact-match"
+    p.write_text(json.dumps(doc), encoding="utf-8")
+    with pytest.raises(ConfigError, match="signal_policy"):
+        load_config(p)
+
+
+def test_supported_policy_in_a_repo_tier_loads(tmp_path: Path):
+    p = tmp_path / "cfg.json"
+    p.write_text(json.dumps({"repos": {"x": {"signal_policy": "same-major-minor"}}}), encoding="utf-8")
+    assert load_config(p).resolve("x", "cursor-plugin").signal_policy == "same-major-minor"
 
 
 def test_resolve_empty_defaults(tmp_path: Path):

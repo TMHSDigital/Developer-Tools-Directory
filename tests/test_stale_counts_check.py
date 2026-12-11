@@ -293,3 +293,10 @@ def test_mcp_server_repo_no_findings_via_hardcoded_skip(tmp_path: Path):
         config=cfg,
     )
     assert list(StaleCountsCheck().run(snap)) == []
+
+
+def test_unit_whitespace_is_normalized():
+    """#192: a multi-space or wrapped unit ("MCP\\n  tools") still counts as strong."""
+    from scripts.drift_check.checks.stale_counts import _unit_is_strong
+    assert _unit_is_strong("mcp\n  tools") and _unit_is_strong("mcp   tool")
+    assert not _unit_is_strong("widgets")
