@@ -10,10 +10,12 @@ Thank you for your interest in contributing. This guide covers everything you ne
    git clone https://github.com/YOUR_USERNAME/Developer-Tools-Directory.git
    cd Developer-Tools-Directory
    ```
-3. Install dependencies:
+3. Install dependencies and run the tests:
    ```bash
-   pip install -r requirements.txt
+   pip install -r requirements.txt -r requirements-test.txt
+   python -m pytest
    ```
+   CI runs the same suite on Python 3.11, 3.12 and 3.13.
 4. Create a feature branch:
    ```bash
    git checkout -b feat/your-feature-name
@@ -81,25 +83,36 @@ For a full end-to-end walkthrough including scaffolding the tool repo, see [`doc
 
 ### Required fields
 
+`scripts/validate_registry.py` is the authority (CI runs it as `Validate registry.json`); this table summarizes it.
+
 | Field | Type | Constraints |
 |-------|------|-------------|
 | `name` | string | Display name |
-| `repo` | string | `Owner/RepoName` format |
-| `slug` | string | Kebab-case, matches repo name |
+| `repo` | string | `Owner/RepoName` (exactly one `/`; unique, case-insensitive) |
+| `slug` | string | Kebab-case, matches repo name, unique |
 | `description` | string | One line, no em dashes |
 | `type` | string | `cursor-plugin` or `mcp-server` |
-| `homepage` | string | URL or empty string |
+| `homepage` | string | https URL; required unless `pagesType` is `none` |
 | `skills` | int | >= 0 |
 | `rules` | int | >= 0 |
 | `mcpTools` | int | >= 0 |
-| `extras` | object | Optional counts (snippets, templates, etc.) |
+| `extras` | object | Extra counts (snippets, templates, etc.); `{}` if none |
 | `topics` | string[] | Discovery tags |
-| `status` | string | `active`, `beta`, or `deprecated` |
-| `version` | string | Semver |
+| `status` | string | `experimental`, `beta`, `active`, `maintenance`, `deprecated`, or `archived` (see [`standards/lifecycle.md`](standards/lifecycle.md)); new tools start at `experimental` |
 | `language` | string | Primary language |
-| `license` | string | SPDX identifier |
+| `license` | string | `CC-BY-NC-ND-4.0`, `CC-BY-NC-ND-4.0 AND MIT`, `MIT`, or `Apache-2.0` |
 | `pagesType` | string | `static`, `mkdocs`, or `none` |
 | `hasCI` | bool | Whether repo has CI workflows |
+
+Optional fields:
+
+| Field | Type | Constraints |
+|-------|------|-------------|
+| `category` | string | Catalog filter chip; one of the `CATEGORIES` keys in `scripts/validate_registry.py` (default `developer-tooling`) |
+| `npm` | string | Package name in the `@tmhs/` scope. Required for `mcp-server` entries, except `experimental` ones and the `deployed-service` archetype |
+| `archetype` | string | `deployed-service`: an mcp-server with no npm package; must omit `npm` |
+
+There is intentionally no per-tool `version` field; do not add one.
 
 ## How to Write a New Standard
 
@@ -115,9 +128,10 @@ For a full end-to-end walkthrough including scaffolding the tool repo, see [`doc
    - Include concrete examples and code blocks
    - Write for public readership - no internal references
 
-3. Add the standard to two index locations:
+3. Add the standard to two index locations, then regenerate the catalog (the site's standards grid is generated, and the `Registry sync check` fails otherwise):
    - `standards/README.md` - add a row to the table
    - `README.md` - add a row to the Standards table
+   - run `python scripts/sync_from_registry.py`
 
 4. If the standard affects scaffold output, update the corresponding `.j2` template in `scaffold/templates/`.
 
@@ -128,8 +142,15 @@ For a full end-to-end walkthrough including scaffolding the tool repo, see [`doc
 Tool repos carry a `standards-version` signal in their agent files
 (`AGENTS.md`, `CLAUDE.md`, `skills/*/SKILL.md`, `rules/*.mdc`). The
 drift checker (`scripts/drift_check/`) verifies these against the
-meta-repo `VERSION` and surfaces other ecosystem-policy mismatches
-(broken standards links, required references, stale aggregate counts).
+meta-repo `STANDARDS_VERSION` (not `VERSION`) and surfaces other
+ecosystem-policy mismatches (broken standards links, required references,
+required workflows, stale aggregate counts).
+
+Bump `STANDARDS_VERSION` only when what tool repos must contain changes:
+MINOR when tool repos need to re-align (new required elements, changed
+frontmatter, new findings), PATCH for clarifications. Scaffold, registry
+and docs changes that do not change the standards surface leave it alone.
+See [`standards/versioning.md`](standards/versioning.md).
 
 The checker runs automatically: on push to `main` (when checker code
 or standards change), weekly on schedule, and on demand via
@@ -200,6 +221,10 @@ Templates use Jinja2. Available context variables:
 | `author_email` | string | Author email |
 | `repo_owner` | string | GitHub org (TMHSDigital) |
 | `repo_name` | string | Repository name (same as slug) |
+| `standards_version` | string | Current `STANDARDS_VERSION`, stamped into generated signals |
+| `meta_major`, `meta_minor`, `meta_patch`, `meta_version` | int / string | Meta-repo `VERSION` parts, used to derive action pins |
+| `year` | int | Current year (license headers) |
+| `deployed_service` | bool | mcp-server deployed-service archetype |
 
 ## How to Update the Catalog Site
 
@@ -235,13 +260,20 @@ Open the generated `index.html` in a browser to verify. Repeat for at least one 
 
 ### Rebuilding all tool repos after a template change
 
-After modifying `template.html.j2` or `build_site.py`, rebuild each affected tool repo locally:
+After modifying `template.html.j2` or `build_site.py`, rebuild every tool repo that uses the site template (every registry entry with `pagesType: static` except the ones that build their own site) locally to check them:
 
 ```bash
-for repo in Docker-Developer-Tools Home-Lab-Developer-Tools Steam-Cursor-Plugin Monday-Cursor-Plugin; do
-  python site-template/build_site.py --repo-root "$TOOLS_ROOT/$repo" --out "$TOOLS_ROOT/$repo/docs"
+python - <<'PY' | while read -r repo; do
+import json
+for t in json.load(open("registry.json")):
+    if t.get("pagesType") == "static":
+        print(t["repo"].split("/")[1])
+PY
+  [ -d "$TOOLS_ROOT/$repo" ] && python site-template/build_site.py --repo-root "$TOOLS_ROOT/$repo" --out "/tmp/site-check/$repo"
 done
 ```
+
+Older tool repos check the template out from `main` at deploy time, so a merged template change reaches their live sites on their next deploy.
 
 Where `$TOOLS_ROOT` is the parent directory containing your checkouts of each tool repo. Then commit the updated `docs/index.html` in each repo.
 

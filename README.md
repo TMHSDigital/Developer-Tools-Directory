@@ -151,17 +151,18 @@ Generate a fully standards-compliant repository from the command line.
 <a href="https://www.python.org/"><img src="https://img.shields.io/badge/python-3.12+-3776ab?logo=python&logoColor=white" alt="Python 3.12+" /></a> <a href="https://pypi.org/project/Jinja2/"><img src="https://img.shields.io/badge/Jinja2-3.1+-b41717?logo=jinja&logoColor=white" alt="Jinja2 3.1+" /></a>
 
 ```bash
-pip install Jinja2
+pip install -r requirements.txt
 ```
 
 ```bash
 python scaffold/create-tool.py \
   --name "Unreal Developer Tools" \
   --description "Cursor plugin for Unreal Engine development" \
-  --mcp-server \
   --skills 5 \
   --rules 3
 ```
+
+> **Registration is on by default.** Without `--no-register`, the scaffold validates the new entry, appends it to `registry.json` as `experimental`, and regenerates `README.md`, `CLAUDE.md`, and the catalog site. Commit those files with the new repo's catalog PR. For a throwaway or test run, pass `--no-register`.
 
 <details>
 <summary>All options</summary>
@@ -174,13 +175,19 @@ python scaffold/create-tool.py \
 | `--description` | Yes | -- | One-line description |
 | `--slug` | No | auto | Kebab-case identifier (derived from name) |
 | `--type` | No | `cursor-plugin` | `cursor-plugin` or `mcp-server` |
-| `--mcp-server` | No | false | Include MCP server scaffold |
+| `--mcp-server` | No | false | cursor-plugin only: add a Python MCP server under `mcp-server/` (`--type mcp-server` already generates a TypeScript server) |
+| `--deployed-service` | No | false | mcp-server only: a deployed HTTP service with no npm package (omits `publish.yml`) |
 | `--skills N` | No | 0 | Number of placeholder skill directories |
 | `--rules N` | No | 0 | Number of placeholder rule files |
 | `--license` | No | `cc-by-nc-nd-4.0` | `cc-by-nc-nd-4.0`, `mit`, or `apache-2.0` |
-| `--output` | No | `./output` | Output directory |
-| `--author-name` | No | TMHSDigital | Author name for manifests |
-| `--author-email` | No | contact@... | Author email |
+| `--output` | No | `output` | Output directory (the repo is created inside it) |
+| `--author-name` | No | `TMHSDigital` | Author name for manifests |
+| `--author-email` | No | `contact@users.noreply.github.com` | Author email for manifests |
+| `--status` | No | `experimental` | Catalog status for the new entry: `experimental` or `beta` |
+| `--category` | No | `developer-tooling` | Catalog filter category |
+| `--topics` | No | `<type>,developer-tools` | Comma-separated catalog topics |
+| `--no-register` | No | off | Do not add the repo to `registry.json` (throwaway or test runs) |
+| `--registry-root` | No | this repo | Directory whose `registry.json` and derived files registration updates |
 
 </details>
 
@@ -189,13 +196,26 @@ python scaffold/create-tool.py \
 
 &nbsp;
 
-- Full folder structure per the [standard](standards/folder-structure.md)
-- Populated `plugin.json` with provided metadata
-- All 4 core GitHub Actions workflows (validate, release, pages, stale)
-- Skeleton docs: `AGENTS.md`, `CLAUDE.md`, `README.md`, `CONTRIBUTING.md`, `CHANGELOG.md`, `CODE_OF_CONDUCT.md`, `SECURITY.md`, `ROADMAP.md`
-- GitHub Pages site template (`docs/index.html`)
-- MCP server scaffold (if `--mcp-server`): `server.py`, `tools/`, `data/`, `requirements.txt`
-- `.cursorrules`, `.gitignore`, `LICENSE`
+Both types:
+
+- Docs: `AGENTS.md`, `CLAUDE.md`, `README.md`, `CONTRIBUTING.md`, `CHANGELOG.md`, `CODE_OF_CONDUCT.md`, `SECURITY.md`, `ROADMAP.md`, `LICENSE`
+- Config: `.cursorrules`, `.gitignore`, `.gitattributes`, `site.json`, `mcp-tools.json`, `.github/dependabot.yml`
+- Workflows: `release.yml`, `pages.yml`, `stale.yml`, `drift-check.yml`, `label-sync.yml`
+
+cursor-plugin:
+
+- `.cursor-plugin/plugin.json` (the version source of truth), `skills/`, `rules/`
+- `validate.yml` (structure, content, counts, and version consistency)
+- The docs site is built in CI by `pages.yml` from the shared site template
+- With `--mcp-server`: `mcp-server/server.py`, `requirements.txt`, `tools/`, `data/`, and `.cursor/mcp.json`
+
+mcp-server:
+
+- A buildable TypeScript server: `package.json` (version source of truth), `tsconfig.json`, `src/index.ts`, `src/server.ts`, and a vitest test
+- `ci.yml` (build and test on Node 22 and 24), `publish.yml` (npm with provenance; omitted with `--deployed-service`)
+- `docs/index.html` (static docs site)
+
+Generated repos pass their own CI on first push; see [`standards/born-green-contract.md`](standards/born-green-contract.md).
 
 </details>
 
@@ -204,7 +224,9 @@ python scaffold/create-tool.py \
 ```
 Developer-Tools-Directory/
   .github/
-    workflows/             CI/CD (validate, pages, release, stale, codeql, dep-review, label-sync)
+    actions/               Composite actions tool repos consume (drift-check, release-doc-sync)
+    workflows/             CI/CD (validate, pages, release, release-drafter, sync, drift-check,
+                           fleet-counts, stale, codeql, dependency-review, label-sync)
     release-drafter.yml    Release notes category config
   assets/                  Logo
   docs/                    GitHub Pages catalog site
@@ -214,8 +236,13 @@ Developer-Tools-Directory/
     template.html.j2       Jinja2 HTML template with configurable branding
     fonts/                 Self-hosted Inter + JetBrains Mono woff2
     SETUP-PROMPT.md        Copy-paste prompt for applying template to a repo
+  scripts/                 sync_from_registry.py, validate_registry.py, check_fleet_about.py,
+                           drift_check/ (fleet drift checker), release_doc_sync/
   standards/               Convention documentation (index in standards/README.md)
+  tests/                   pytest suite (pip install -r requirements-test.txt && python -m pytest)
   registry.json            Tool registry (source of truth)
+  VERSION                  Meta-repo release version
+  STANDARDS_VERSION        Standards version tool repos align with (drift-checked)
   AGENTS.md                AI agent guidance
   CLAUDE.md                Claude Code project docs
   .cursorrules             Cursor IDE agent rules
