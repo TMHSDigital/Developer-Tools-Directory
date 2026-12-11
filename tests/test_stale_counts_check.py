@@ -1,6 +1,5 @@
 from pathlib import Path
 
-import pytest
 
 from scripts.drift_check.checks.stale_counts import (
     StaleCountsCheck,

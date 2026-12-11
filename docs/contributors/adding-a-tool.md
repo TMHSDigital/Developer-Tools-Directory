@@ -167,13 +167,13 @@ The PR must pass the 8 required checks (names as shown on the PR):
 | Check | What it verifies |
 |-------|------------------|
 | `Validate registry.json` | `scripts/validate_registry.py` accepts the whole registry |
-| `Validate docs site` | Catalog site files exist |
+| `Validate docs site` | The catalog page's structure, embedded JSON and inline scripts (`scripts/check_docs_site.py`) |
 | `Validate scaffold` | Scaffold output still renders and passes born-green checks |
 | `Registry sync check` | Derived artifacts match `registry.json` |
 | `Public-repo safety scan` | No leaked secrets, emails, local paths, or unsafe DOM sinks |
 | `feat/fix commits require VERSION bump` | The `VERSION` bump from Step 7 |
 | `CodeQL` | Python security scan |
-| `Run drift_check tests` | The test suite on Python 3.11 to 3.13 |
+| `Run drift_check tests` | `ruff check` and the test suite on Python 3.11 to 3.13 |
 
 DCO sign-off is checked separately. Fix any failures and push the fix commit signed off. No approving review is required (solo-maintainer repo); once every check is green, a maintainer merges with squash. Merging a `VERSION` bump cuts a meta-repo release.
 

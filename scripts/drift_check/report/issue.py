@@ -23,9 +23,8 @@ from __future__ import annotations
 import json
 import os
 import subprocess
-import sys
 from datetime import datetime, timezone
-from typing import Callable, Iterable, List, Literal, Optional, Sequence
+from typing import Callable, Iterable, Literal, Optional, Sequence
 
 from ..types import Finding, RepoSnapshot
 from . import markdown as md_renderer

@@ -1,4 +1,3 @@
-from pathlib import Path
 
 from scripts.drift_check.checks import VersionSignalCheck
 from scripts.drift_check.semver import parse_version

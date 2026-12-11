@@ -32,9 +32,23 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
-      - name: Check docs/index.html exists
-        run: test -f docs/index.html
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+
+      # Parses the page, required element ids, embedded JSON, one card per
+      # shown tool, no cross-origin resources, and node --check on the inline
+      # scripts (#184).
+      - name: Check the catalog page structure
+        run: python3 scripts/check_docs_site.py --require-node
+
 
   validate-scaffold:
     permissions:
@@ -93,7 +107,7 @@ jobs:
           test ! -f /tmp/scaffold-service/ci-deployed-service/.github/workflows/publish.yml
           test -f /tmp/scaffold-service/ci-deployed-service/.github/workflows/release.yml
           grep -q '"private": true' /tmp/scaffold-service/ci-deployed-service/package.json
-          grep -qv 'gh workflow run publish.yml' /tmp/scaffold-service/ci-deployed-service/.github/workflows/release.yml
+          ! grep -q 'gh workflow run publish.yml' /tmp/scaffold-service/ci-deployed-service/.github/workflows/release.yml
           echo "Deployed-service scaffold test passed"
 
           python3 scaffold/create-tool.py \
@@ -119,18 +133,18 @@ jobs:
 
       - name: Scaffold YAML well-formed
         run: |
-          # Catches Jinja2 trim_blocks bugs that collapse adjacent expression lines.
+          # Catches Jinja2 trim_blocks bugs that collapse adjacent expression
+          # lines. Every generated YAML file of every archetype is parsed
+          # (#184), not a hand-kept list.
           python3 -c "
-          import yaml, sys
-          paths = [
-              '/tmp/scaffold-test/ci-test-plugin/.github/workflows/validate.yml',
-              '/tmp/scaffold-test/ci-test-plugin/.github/workflows/release.yml',
-              '/tmp/scaffold-test/ci-test-plugin/.github/workflows/pages.yml',
-              '/tmp/scaffold-test/ci-test-plugin/.github/workflows/stale.yml',
-              '/tmp/scaffold-test/ci-test-plugin/.github/workflows/drift-check.yml',
-              '/tmp/scaffold-test/ci-test-plugin/.github/workflows/label-sync.yml',
-              '/tmp/scaffold-test/ci-test-plugin/.github/dependabot.yml',
-          ]
+          import glob, sys, yaml
+          paths = sorted(
+              p for root in ('/tmp/scaffold-test', '/tmp/scaffold-service', '/tmp/scaffold-npm')
+              for pattern in ('/*/.github/**/*.yml', '/*/.github/**/*.yaml')
+              for p in glob.glob(root + pattern, recursive=True)
+          )
+          if len(paths) < 15:
+              sys.exit(f'expected generated YAML from all three scaffolds, found {len(paths)}')
           fail = False
           for p in paths:
               try:
@@ -405,6 +419,13 @@ jobs:
 
       - name: Install test dependencies
         run: pip install -r requirements-test.txt
+
+      # Part of the required "Run drift_check tests" gate via the aggregator
+      # (#184). Pinned so a ruff release cannot fail unrelated PRs.
+      - name: Lint Python (ruff)
+        run: |
+          pip install ruff==0.15.22
+          ruff check scripts tests site-template scaffold
 
       - name: Run tests
         env:

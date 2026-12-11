@@ -9,9 +9,7 @@ clone of the same repo made into a temp directory.
 from __future__ import annotations
 
 import os
-import shutil
 import subprocess
-import tempfile
 from pathlib import Path
 from unittest.mock import patch
 

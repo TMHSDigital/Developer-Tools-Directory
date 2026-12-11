@@ -362,13 +362,13 @@ Before submitting a PR, verify:
 All PRs must pass these 8 required status checks (enforced by the `main protection` ruleset, not just advisory):
 
 - `Validate registry.json` - JSON schema and required fields
-- `Validate docs site` - `docs/index.html` exists
+- `Validate docs site` - `scripts/check_docs_site.py`: the catalog page parses, has its required elements and valid embedded JSON, renders one card per shown tool, loads nothing from another origin, and its inline scripts pass `node --check`
 - `Validate scaffold` - Python syntax and scaffold dry-run
 - `Registry sync check` - `scripts/sync_from_registry.py --check` exits 0
 - `Public-repo safety scan` - no leaked emails, drive paths, unsafe DOM sinks, or committed secrets
 - `feat/fix commits require VERSION bump` - enforces the rule in the Versioning section, checking the PR title (the squash commit subject) as well as each commit
 - `CodeQL` - security scan on Python code
-- `Run drift_check tests` - the full pytest suite under `tests/`
+- `Run drift_check tests` - `ruff check` and the full pytest suite under `tests/` on Python 3.11 to 3.13
 
 `release.yml`'s `Check VERSION vs latest tag` runs on every push to `main` and will fail the release if `VERSION` is behind the latest tag. It is a post-merge guard, not a PR gate, so it is not in the required-contexts list.
 
