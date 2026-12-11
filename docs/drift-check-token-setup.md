@@ -107,10 +107,12 @@ Any valid token can clone a public repo, so while every registry repo is
 public the `GITHUB_TOKEN` fallback is enough for `mode=all`; the PAT is
 only required once a private repo joins the registry.
 
-An **expired or revoked** `DRIFT_CHECK_TOKEN` is worse than none: it still
-takes precedence over the fallback, and every clone fails with `could not
-read Username for 'https://github.com'`. Rotate it, or delete the secret
-to use the fallback.
+An **expired or revoked** `DRIFT_CHECK_TOKEN` still takes precedence over
+the fallback. The checker then retries each public repo without
+credentials and logs `warning: the token was rejected for <repo>` once per
+repo, so the report keeps working, but private repos would fail. Rotate the
+token when you see that warning, or delete the secret to use the fallback.
+With no token at all, `--remote`/`--all` clone without credentials.
 
 Tool-repo workflows that consume the composite action via `mode=self`
 do NOT need `DRIFT_CHECK_TOKEN`; their own `GITHUB_TOKEN` is enough.

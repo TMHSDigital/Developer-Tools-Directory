@@ -378,9 +378,7 @@ def _sparse_clone(
     the path, clean up on exit (errors and all)."""
     tmp = Path(tempfile.mkdtemp(prefix=f"drift-{slug}-"))
     try:
-        token = gh_token.strip()
-        if not token:
-            raise RemoteSnapshotError(f"gh_token is empty for {owner}/{slug}")
+        token = (gh_token or "").strip()
         clone_url = f"https://github.com/{owner}/{slug}.git"
         clone_args = [
             "clone",
@@ -391,7 +389,27 @@ def _sparse_clone(
         if branch:
             clone_args += ["--branch", branch]
         clone_args += [clone_url, str(tmp)]
-        _run_git(clone_args, env=_git_auth_env(token), redact=(token,))
+        if not token:
+            # Public repos need no credentials (#260).
+            _run_git(clone_args)
+        else:
+            try:
+                _run_git(clone_args, env=_git_auth_env(token), redact=(token,))
+            except RemoteSnapshotError as auth_exc:
+                # An expired or revoked token must not take the public fleet
+                # down with it (#260): retry once without credentials. A
+                # private repo still fails, with the original error.
+                _rmtree(tmp)
+                tmp.mkdir()
+                try:
+                    _run_git(clone_args)
+                except RemoteSnapshotError:
+                    raise auth_exc from None
+                print(
+                    f"warning: the token was rejected for {owner}/{slug}; "
+                    "cloned it without credentials (public repo). Rotate the token.",
+                    file=sys.stderr,
+                )
         # `--no-cone` lets us mix file-level patterns (AGENTS.md, CLAUDE.md)
         # with directory patterns (skills, rules). Cone-mode is the default
         # since git 2.35 and rejects file patterns. The deprecation warning

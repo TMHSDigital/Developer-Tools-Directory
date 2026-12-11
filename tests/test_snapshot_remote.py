@@ -110,7 +110,8 @@ def test_remote_snapshot_issues_correct_git_commands(tmp_path: Path):
 
 
 def test_remote_snapshot_cleans_up_on_clone_failure(tmp_path: Path):
-    fake = _FakeRun([(128, "", "fatal: repository not found")])
+    # Authenticated clone fails, and so does the anonymous retry (#260).
+    fake = _FakeRun([(128, "", "fatal: repository not found"), (128, "", "fatal: repository not found")])
     sparse_dir = tmp_path / "sparse"
     sparse_dir.mkdir()
     with patch("scripts.drift_check.snapshot.subprocess.run", fake), \
@@ -148,25 +149,46 @@ def test_remote_snapshot_cleans_up_on_sparse_failure(tmp_path: Path):
     assert not sparse_dir.exists()
 
 
-def test_remote_snapshot_rejects_empty_token(tmp_path: Path):
+def _auth_sent(kwargs) -> bool:
+    env = kwargs.get("env") or {}
+    return "GIT_CONFIG_VALUE_0" in env
+
+
+def test_empty_token_clones_without_credentials(tmp_path: Path):
+    """#260: every registry repo is public, so no token means an anonymous
+    clone, not an error."""
+    fake = _FakeRun([(0, "", ""), (0, "", "")])
     sparse_dir = tmp_path / "sparse"
     sparse_dir.mkdir()
-    with patch("scripts.drift_check.snapshot.tempfile.mkdtemp", return_value=str(sparse_dir)):
-        with pytest.raises(RemoteSnapshotError, match="empty"):
-            build_remote_snapshot(
-                repo_slug="x",
-                meta_version=META,
-                meta_commit="sha",
-                config=_cfg(),
-                gh_token="   ",
-            )
+    with patch("scripts.drift_check.snapshot.subprocess.run", fake), \
+         patch("scripts.drift_check.snapshot.tempfile.mkdtemp", return_value=str(sparse_dir)):
+        build_remote_snapshot(repo_slug="x", meta_version=META, meta_commit="sha",
+                              config=_cfg(), gh_token="   ")
+    clone_args, clone_kwargs = fake.calls[0]
+    assert "clone" in clone_args and not _auth_sent(clone_kwargs)
     assert not sparse_dir.exists()
+
+
+def test_rejected_token_falls_back_to_an_anonymous_clone(tmp_path: Path, capsys):
+    """#260: an expired token must not fail a public repo."""
+    fake = _FakeRun([(128, "", "fatal: could not read Username"), (0, "", ""), (0, "", "")])
+    sparse_dir = tmp_path / "sparse"
+    sparse_dir.mkdir()
+    with patch("scripts.drift_check.snapshot.subprocess.run", fake), \
+         patch("scripts.drift_check.snapshot.tempfile.mkdtemp", return_value=str(sparse_dir)):
+        build_remote_snapshot(repo_slug="x", meta_version=META, meta_commit="sha",
+                              config=_cfg(), gh_token="ghp_expired")
+    (first, first_kw), (second, second_kw) = fake.calls[0], fake.calls[1]
+    assert "clone" in first and _auth_sent(first_kw)
+    assert "clone" in second and not _auth_sent(second_kw)
+    err = capsys.readouterr().err
+    assert "token was rejected" in err and "ghp_expired" not in err
 
 
 def test_clone_failure_message_never_contains_token(tmp_path: Path):
     """git can echo the remote or auth details on failure; the raised
     error must mask the token either way."""
-    fake = _FakeRun([(128, "", "fatal: auth failed for ghp_secret_value")])
+    fake = _FakeRun([(128, "", "fatal: auth failed for ghp_secret_value"), (128, "", "fatal: not found")])
     sparse_dir = tmp_path / "sparse"
     sparse_dir.mkdir()
     with patch("scripts.drift_check.snapshot.subprocess.run", fake), \
@@ -220,3 +242,23 @@ def test_remote_matches_local_for_cfx(tmp_path):
     assert set(remote.files.keys()) == set(local.files.keys())
     assert sum(1 for f in remote.files.values() if f.signal) == \
            sum(1 for f in local.files.values() if f.signal)
+
+
+def test_cli_remote_without_a_token_warns_and_proceeds(monkeypatch, capsys):
+    """#260: --remote/--all no longer exits 2 without a token."""
+    from scripts.drift_check import cli
+
+    seen = {}
+
+    def fake_snapshot(**kwargs):
+        seen["token"] = kwargs.get("gh_token")
+        raise RemoteSnapshotError("offline in test")
+
+    monkeypatch.delenv("DRIFT_CHECK_TOKEN", raising=False)
+    monkeypatch.delenv("GITHUB_TOKEN", raising=False)
+    monkeypatch.setattr(cli, "build_remote_snapshot", fake_snapshot)
+    rc = cli.main(["--remote", "TMHSDigital/x"])
+    err = capsys.readouterr().err
+    assert "cloning without credentials" in err
+    assert seen["token"] == ""
+    assert rc == 2  # the only repo failed to snapshot: a tool error, as before

@@ -298,12 +298,14 @@ def _build_snapshots(
 
     if remote_slugs:
         if not gh_token:
+            # Every registry repo is public; a token only adds private-repo
+            # access and a higher rate limit (#260).
             print(
-                "error: --remote / --all requires --gh-token (or "
-                "$DRIFT_CHECK_TOKEN / $GITHUB_TOKEN in env)",
+                "warning: no --gh-token (or $DRIFT_CHECK_TOKEN / $GITHUB_TOKEN); "
+                "cloning without credentials, so private repos will fail",
                 file=sys.stderr,
             )
-            raise SystemExit(2)
+            gh_token = ""
         for slug in remote_slugs:
             owner, _, name = slug.partition("/")
             if not name:
