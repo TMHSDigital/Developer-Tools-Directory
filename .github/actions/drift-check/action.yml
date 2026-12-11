@@ -154,13 +154,21 @@ runs:
       # expansion inside run:, per .github/workflows/README.md.
       env:
         DRIFT_CHECK_TOKEN: ${{ inputs.github-token }}
+        # The CLI writes the sticky issue with DRIFT_CHECK_ISSUES_TOKEN and
+        # clones with DRIFT_CHECK_TOKEN, so each token does one job. The
+        # workflow's GITHUB_TOKEN (issues: write) is the reliable issues
+        # token; fine-grained PATs may lack GraphQL updateIssue.
+        DRIFT_CHECK_ISSUES_TOKEN: ${{ inputs.issues-token != '' && inputs.issues-token || inputs.github-token }}
+        GH_TOKEN: ${{ inputs.issues-token != '' && inputs.issues-token || inputs.github-token }}
         INPUT_MODE: ${{ inputs.mode }}
         INPUT_CALLER_PATH: ${{ inputs.caller-path }}
         INPUT_FORMAT: ${{ inputs.format }}
         INPUT_REPOS: ${{ inputs.repos }}
+        INPUT_UPDATE_STICKY: ${{ inputs.update-sticky-issue }}
         META_SHA: ${{ steps.meta.outputs.sha }}
       run: |
         set +e
+        OUT_DIR="${RUNNER_TEMP:-/tmp}"
         EXTRA_ARGS=()
         if [ "$INPUT_MODE" = "all" ] && [ -n "$INPUT_REPOS" ]; then
           IFS=',' read -ra SLUGS <<< "$INPUT_REPOS"
@@ -186,39 +194,53 @@ runs:
           exit 2
         fi
 
-        # Always emit JSON to a side-channel file so we can extract counts
-        # for outputs, then write the requested format separately.
+        # The sticky issue is the fleet-wide report: never from a partial
+        # (repos) run, and only when an issues token exists. The upsert is
+        # best-effort: a gh API hiccup must not fail the job.
+        STICKY_ARGS=()
+        STICKY_STATE="not-requested"
+        if [ "$INPUT_UPDATE_STICKY" = "true" ]; then
+          if [ -n "$INPUT_REPOS" ]; then
+            echo "::notice::repos input set (partial run); not updating the sticky issue"
+            STICKY_STATE="skipped"
+          elif [ -z "$DRIFT_CHECK_ISSUES_TOKEN" ]; then
+            echo "::warning::update-sticky-issue=true but no issues-token / github-token provided; skipping"
+            STICKY_STATE="skipped"
+          else
+            STICKY_ARGS=(--update-sticky-issue --sticky-best-effort)
+            STICKY_STATE="requested"
+          fi
+        fi
+
+        # One invocation produces every artifact, so the fleet is cloned
+        # once and the summary, counts, exit code and sticky issue all come
+        # from the same snapshot (#162).
         python scripts/drift_check/cli.py \
           "${EXTRA_ARGS[@]}" \
-          --format json \
-          --output /tmp/drift-findings.json \
-          --meta-commit "$META_SHA"
-        FINDINGS_RC=$?
+          --format "$INPUT_FORMAT" \
+          --json-output "$OUT_DIR/drift-findings.json" \
+          --meta-commit "$META_SHA" \
+          "${STICKY_ARGS[@]}" | tee "$OUT_DIR/drift-stdout.txt"
+        FINDINGS_RC=${PIPESTATUS[0]}
 
         # Extract counts (default to 0 if jq missing or file absent).
         ERR=0; WARN=0
-        if command -v jq >/dev/null 2>&1 && [ -f /tmp/drift-findings.json ]; then
-          ERR=$(jq -r '.summary.errors // 0' /tmp/drift-findings.json)
-          WARN=$(jq -r '.summary.warnings // 0' /tmp/drift-findings.json)
+        if command -v jq >/dev/null 2>&1 && [ -f "$OUT_DIR/drift-findings.json" ]; then
+          ERR=$(jq -r '.summary.errors // 0' "$OUT_DIR/drift-findings.json")
+          WARN=$(jq -r '.summary.warnings // 0' "$OUT_DIR/drift-findings.json")
         fi
         echo "exit-code=$FINDINGS_RC" >> "$GITHUB_OUTPUT"
         echo "error-count=$ERR" >> "$GITHUB_OUTPUT"
         echo "warning-count=$WARN" >> "$GITHUB_OUTPUT"
 
-        # Now render the user-requested format (which writes to step summary
-        # automatically when format=gh-summary).
-        if [ "$INPUT_FORMAT" != "json" ]; then
-          python scripts/drift_check/cli.py \
-            "${EXTRA_ARGS[@]}" \
-            --format "$INPUT_FORMAT" \
-            --meta-commit "$META_SHA"
+        if [ "$STICKY_STATE" = "requested" ]; then
+          ACTION=$(grep -oE 'Sticky issue: (created|updated|reopened|closed|no_op|failed)' "$OUT_DIR/drift-stdout.txt" | head -1 | awk '{print $3}')
+          STICKY_STATE="${ACTION:-unknown}"
         fi
+        echo "$STICKY_STATE" > "$OUT_DIR/drift-sticky-action.txt"
 
-        # Tool errors (rc=2) abort immediately and skip the sticky-issue
-        # step - there's nothing meaningful to publish if the checker
-        # itself failed. Drift findings (rc=1) are NOT propagated here so
-        # the optional sticky-issue step still runs; the final
-        # "Propagate checker exit code" step at the end of this composite
+        # Tool errors (rc=2) fail here. Drift findings (rc=1) are NOT
+        # propagated here; the final "Propagate checker exit code" step
         # surfaces rc=1 to the caller, failing the calling job on drift.
         if [ "$FINDINGS_RC" = "2" ]; then
           exit 2
@@ -227,59 +249,16 @@ runs:
 
     - name: Upsert sticky issue
       id: sticky
-      if: ${{ inputs.update-sticky-issue == 'true' }}
+      if: ${{ always() && inputs.update-sticky-issue == 'true' }}
       shell: bash
-      working-directory: .drift-checker
-      env:
-        # For sticky-issue ops we need a token with issues:write GraphQL
-        # access on the meta-repo. Fine-grained PATs sometimes lack
-        # updateIssue; the workflow's auto-GITHUB_TOKEN with the
-        # permissions block is the reliable source. issues-token defaults
-        # to github-token for backward compatibility.
-        DRIFT_CHECK_TOKEN: ${{ inputs.github-token }}
-        # The CLI writes the sticky issue with DRIFT_CHECK_ISSUES_TOKEN and
-        # clones with DRIFT_CHECK_TOKEN, so each token does one job.
-        DRIFT_CHECK_ISSUES_TOKEN: ${{ inputs.issues-token != '' && inputs.issues-token || inputs.github-token }}
-        GH_TOKEN: ${{ inputs.issues-token != '' && inputs.issues-token || inputs.github-token }}
-        INPUT_MODE: ${{ inputs.mode }}
-        INPUT_CALLER_PATH: ${{ inputs.caller-path }}
-        INPUT_REPOS: ${{ inputs.repos }}
-        META_SHA: ${{ steps.meta.outputs.sha }}
+      # The upsert itself ran inside the single checker invocation above;
+      # this step only publishes its result as the sticky-issue-action
+      # output. Best-effort: it always exits 0, and the propagate step is
+      # the single source of truth for the action's exit code.
       run: |
-        set +e
-        # The sticky issue is the fleet-wide report; a partial run would
-        # rewrite it with a subset of repos.
-        if [ -n "$INPUT_REPOS" ]; then
-          echo "::notice::repos input set (partial run); not updating the sticky issue"
-          echo "action=skipped" >> "$GITHUB_OUTPUT"
-          exit 0
-        fi
-        if [ -z "$DRIFT_CHECK_ISSUES_TOKEN" ]; then
-          echo "::warning::update-sticky-issue=true but no issues-token / github-token provided; skipping"
-          echo "action=skipped" >> "$GITHUB_OUTPUT"
-          exit 0
-        fi
-        EXTRA_ARGS=()
-        if [ "$INPUT_MODE" = "all" ]; then
-          EXTRA_ARGS+=(--all)
-        else
-          EXTRA_ARGS+=(--local "$GITHUB_WORKSPACE/$INPUT_CALLER_PATH")
-        fi
-        OUT=$(python scripts/drift_check/cli.py \
-          "${EXTRA_ARGS[@]}" \
-          --format json \
-          --output /dev/null \
-          --update-sticky-issue \
-          --meta-commit "$META_SHA" 2>&1)
-        RC=$?
-        echo "$OUT"
-        # Parse the "Sticky issue: <action>" line emitted by cli.py.
-        ACTION=$(echo "$OUT" | grep -oE 'Sticky issue: (created|updated|reopened|closed|no_op)' | head -1 | awk '{print $3}')
+        ACTION="$(cat "${RUNNER_TEMP:-/tmp}/drift-sticky-action.txt" 2>/dev/null || echo unknown)"
         echo "action=${ACTION:-unknown}" >> "$GITHUB_OUTPUT"
-        # Sticky-step rc is best-effort: don't gate the action on a
-        # transient gh-API hiccup. The final "Propagate checker exit
-        # code" step uses the original drift-checker rc captured by the
-        # run step, which is the authoritative pass/fail signal.
+        echo "sticky issue: ${ACTION:-unknown}"
         exit 0
 
     - name: Propagate checker exit code
