@@ -220,12 +220,15 @@ def _skill_content(skill: str, standards_version: str) -> str:
 
 def _rule_content(rule: str, standards_version: str) -> str:
     title = rule.replace("-", " ").title()
+    # standards/rules.md: avoid globs that match every file. The placeholder
+    # starts with an empty scope, so it applies nowhere until it is filled in.
     return (
         "---\ndescription: TODO - describe this rule\n"
-        'globs: ["**/*"]\n'
+        "globs: []\n"
         "alwaysApply: false\n"
         f"standards-version: {standards_version}\n"
-        f"---\n\n# {title}\n\nTODO: Add rule content here.\n"
+        f"---\n\n# {title}\n\nTODO: Add rule content here, then set `globs` to the files it covers"
+        " (for example `**/*.ts`), or `alwaysApply: true` for a repo-wide convention.\n"
     )
 
 
@@ -542,7 +545,8 @@ def generate_repo(
         )
 
     skill_names = [f"skill-{i + 1}" for i in range(skills)]
-    rule_names = [f"rule-{i + 1}" for i in range(rules)]
+    # standards/rules.md: rule files are named <tool-slug>-<topic>.mdc.
+    rule_names = [f"{slug}-topic-{i + 1}" for i in range(rules)]
 
     ctx = build_context(
         name=name,
