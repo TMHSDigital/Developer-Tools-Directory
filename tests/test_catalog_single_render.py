@@ -2,15 +2,40 @@
 page script filters them in place and fetches nothing."""
 from __future__ import annotations
 
-import re
+from html.parser import HTMLParser
 
 from scripts import sync_from_registry as sync
 from tests.conftest import REPO_ROOT
 
 
+class _InlineScripts(HTMLParser):
+    """Collects the bodies of attribute-less <script> elements (the page
+    code; the JSON data blocks carry id and type attributes)."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.bodies: list[str] = []
+        self._inside = False
+
+    def handle_starttag(self, tag, attrs):
+        self._inside = tag == "script" and not attrs
+        if self._inside:
+            self.bodies.append("")
+
+    def handle_endtag(self, tag):
+        if tag == "script":
+            self._inside = False
+
+    def handle_data(self, data):
+        if self._inside:
+            self.bodies[-1] += data
+
+
 def _inline_scripts() -> str:
-    html = (REPO_ROOT / "docs" / "index.html").read_text(encoding="utf-8")
-    return "\n".join(re.findall(r"<script>(.*?)</script>", html, re.S))
+    parser = _InlineScripts()
+    parser.feed((REPO_ROOT / "docs" / "index.html").read_text(encoding="utf-8"))
+    assert parser.bodies, "no inline page script found"
+    return "\n".join(parser.bodies)
 
 
 def test_page_script_does_not_fetch_or_rebuild():
