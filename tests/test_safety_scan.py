@@ -56,10 +56,10 @@ def _path_scan_regexes():
 
 
 @pytest.mark.parametrize("line", [
-    'DEFAULT = Path(r"E:\\.Workspace\\phase1")',
-    "    --local C:\\Users\\dev\\repo",
-    "cwd: /home/alice/project/",
-    "see /Users/bob/code/x",
+    'DEFAULT = Path(r"E:\\.Workspace\\phase1")',  # path-scan: allow (test sample)
+    "    --local C:\\Users\\dev\\repo",  # path-scan: allow (test sample)
+    "cwd: /home/alice/project/",  # path-scan: allow (test sample)
+    "see /Users/bob/code/x",  # path-scan: allow (test sample)
 ])
 def test_path_scan_catches_local_paths(line):
     regexes, _ = _path_scan_regexes()
