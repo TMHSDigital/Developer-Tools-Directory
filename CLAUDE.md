@@ -171,7 +171,7 @@ python scaffold/create-tool.py \
 
 ### Testing the docs site locally
 
-Open `docs/index.html` in a browser. The script falls back to embedded registry data when not served from GitHub Pages.
+Open `docs/index.html` in a browser. The page embeds all its data (cards, stats, registry, search index), so it works the same from disk as on GitHub Pages.
 
 ### CI validation
 

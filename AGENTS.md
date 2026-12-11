@@ -60,7 +60,7 @@ Jobs:
 
 ### `pages.yml` (runs on push to main when docs/, assets/, or registry.json change)
 
-1. Copies `registry.json` into `docs/` for client-side fetch
+1. Publishes `registry.json` and `registry.schema.json` next to the catalog (for other consumers; the page itself embeds its data)
 2. Copies `assets/` into `docs/assets/`
 3. Uploads `docs/` as a Pages artifact
 4. Deploys to GitHub Pages via `actions/deploy-pages`
