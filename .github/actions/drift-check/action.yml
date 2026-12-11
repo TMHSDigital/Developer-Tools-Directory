@@ -63,7 +63,7 @@ inputs:
   python-version:
     description: 'Python interpreter for the checker.'
     required: false
-    default: '3.11'
+    default: '3.12'
   meta-repo-ref:
     description: 'git ref of TMHSDigital/Developer-Tools-Directory to use for the checker code. Empty (default) means the same ref the caller pinned in `uses:` (github.action_ref), so @v1.20 runs v1.20 code and @<SHA> runs that SHA. If that ref cannot be determined, falls back to the floating v1 tag, never main.'
     required: false
