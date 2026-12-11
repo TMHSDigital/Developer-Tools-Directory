@@ -733,7 +733,7 @@ def about_command(entries: list[dict[str, Any]]) -> str:
     )
 
 
-def main() -> int:
+def main(argv: "list[str] | None" = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "--check",
@@ -745,7 +745,7 @@ def main() -> int:
         action="store_true",
         help="Print the gh repo edit command to update the GitHub About section and exit.",
     )
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
 
     entries = load_registry()
 
