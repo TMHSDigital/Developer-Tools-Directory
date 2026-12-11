@@ -53,8 +53,9 @@ def _run_step(step_id: str, tmp_path, **env):
     out.write_text("", encoding="utf-8")
     script = _steps()[step_id]["run"]
     full_env = {
-        "RUNNER_TEMP": str(tmp_path),
         **os.environ,
+        # After os.environ: on a GitHub runner RUNNER_TEMP is already set.
+        "RUNNER_TEMP": str(tmp_path),
         "PATH": f"{shim}{os.pathsep}{os.environ['PATH']}",
         "GITHUB_OUTPUT": str(out),
         "GITHUB_WORKSPACE": str(tmp_path),
