@@ -5,7 +5,7 @@ A complete end-to-end walkthrough of adding a new tool to the Developer Tools Di
 ## Prerequisites
 
 - A GitHub account in the TMHSDigital organization (or a fork with intent to PR back)
-- Python 3.11+ and `pip install -r requirements.txt`
+- Python 3.11 or later (CI tests 3.11 to 3.13) and `pip install -r requirements.txt`
 - `git` with DCO sign-off configured (see [`CONTRIBUTING.md`](../../CONTRIBUTING.md))
 - `gh` CLI authenticated
 
@@ -24,7 +24,7 @@ python scaffold/create-tool.py \
   --output ../
 ```
 
-This produces `../cloudflare-developer-tools/` with the full standards-compliant layout, and (because registration is on by default) adds a schema-valid entry to `registry.json` and regenerates the README, CLAUDE.md, and docs site. Pass `--no-register` only for a throwaway trial run.
+This produces `../cloudflare-developer-tools/` with the full standards-compliant layout (here a cursor-plugin with a Python MCP server), and, because registration is on by default, validates a new `experimental` entry, adds it to `registry.json`, and regenerates the README, CLAUDE.md, and docs site. Pass `--no-register` only for a throwaway trial run.
 
 ## Step 2: Push the new repo
 
@@ -41,7 +41,9 @@ git remote add origin https://github.com/TMHSDigital/cloudflare-developer-tools.
 git push -u origin main
 ```
 
-At this point the tool repo exists with placeholder skills and rules. Fill them in over subsequent commits following the per-repo standards.
+At this point the tool repo exists with placeholder skills and rules. Its first push also runs `release.yml`, which tags `v0.1.0` (the scaffolded version) and creates the first GitHub Release; the Pages workflow deploys `https://tmhsdigital.github.io/cloudflare-developer-tools/`.
+
+Now protect `main` with the ruleset from [`standards/ci-cd.md`](../../standards/ci-cd.md) (pull request required, no force pushes, empty bypass list). The scaffolded release workflow never pushes to `main`, so it keeps working. From here on, every change lands through a pull request.
 
 ## Step 3: Populate skills, rules, and MCP tools
 
@@ -49,25 +51,38 @@ Follow [`standards/skills.md`](../../standards/skills.md), [`standards/rules.md`
 
 ```bash
 python -c "
-import yaml, pathlib
+import pathlib
 for p in pathlib.Path('skills').glob('*/SKILL.md'):
-    f = p.read_text().split('---', 2)[1]
-    meta = yaml.safe_load(f)
-    assert 'name' in meta and 'description' in meta and 'triggers' in meta, p
+    text = p.read_text(encoding='utf-8')
+    front, body = text.split('---', 2)[1:]
+    keys = {line.split(':', 1)[0].strip() for line in front.splitlines() if ':' in line and not line.startswith(' ')}
+    assert {'name', 'description', 'standards-version'} <= keys, p
+    assert '## Trigger' in body, p
 print('skills ok')
 "
 ```
+
+The required fields and the `## Trigger` section are defined in [`standards/skills.md`](../../standards/skills.md). The generated `validate.yml` also checks frontmatter, counts, and version consistency on every PR.
 
 Add tests under `tests/` per [`standards/testing.md`](../../standards/testing.md). CI blocks the merge if tests fail.
 
 ## Step 4: Cut a release
 
+The version is bumped in a pull request; CI only tags it (see [`standards/versioning.md`](../../standards/versioning.md)). With real skills and tools in place, release `0.2.0`:
+
 ```bash
-git commit -s --allow-empty -m "feat: first public release"
-git push
+git checkout -b feat/first-content-release
+# 1. .cursor-plugin/plugin.json: "version": "0.2.0"
+# 2. README.md badge: version-0.2.0-blue
+# 3. CHANGELOG.md: add "## [0.2.0] - YYYY-MM-DD" above the 0.1.0 section
+#    (and replace "Unreleased" on the 0.1.0 heading with its release date)
+# 4. CLAUDE.md "**Version:** 0.2.0" and ROADMAP.md "**Current:** v0.2.0"
+git commit -s -am "feat: first content release"
+git push -u origin feat/first-content-release
+gh pr create --fill
 ```
 
-The release workflow tags `v1.0.0` and publishes a GitHub Release. The Pages workflow deploys `https://tmhsdigital.github.io/cloudflare-developer-tools/`.
+The `validate-version` check fails the PR if any of those files disagree. On merge, `release.yml` tags `v0.2.0` and creates the GitHub Release. Keep the version below `1.0.0` until the tool meets the `active` criteria in [`standards/lifecycle.md`](../../standards/lifecycle.md).
 
 ## Step 5: Register the tool in the directory
 
@@ -94,7 +109,7 @@ The scaffold already appended an entry for the tool to `registry.json` in Step 1
   "extras": {},
   "topics": ["cloudflare", "workers", "pages", "edge", "serverless"],
   "status": "beta",
-  "language": "TypeScript",
+  "language": "Python",
   "license": "CC-BY-NC-ND-4.0",
   "pagesType": "static",
   "hasCI": true
@@ -103,7 +118,7 @@ The scaffold already appended an entry for the tool to `registry.json` in Step 1
 
 `category` picks the catalog filter chip; allowed values are listed in `CATEGORIES` in [`scripts/validate_registry.py`](../../scripts/validate_registry.py), which also enforces the rest of the schema (`python scripts/validate_registry.py`).
 
-Status is `beta` on first registration unless the tool meets the `active` graduation checklist in [`standards/lifecycle.md`](../../standards/lifecycle.md).
+The scaffold registered the tool as `experimental`. Move it to `beta` here because it now has a release tag and a deployed docs site; `active` needs `1.0.0` and the graduation checklist in [`standards/lifecycle.md`](../../standards/lifecycle.md). `"language": "Python"` because this example uses the Python MCP server from `--mcp-server`.
 
 ## Step 6: Regenerate derived artifacts
 
@@ -127,8 +142,15 @@ Exit code 0 and message `registry sync: ok` means you are good.
 
 ## Step 7: Commit and open the PR
 
+A registry addition is a `feat:` change, and this repo requires a `VERSION` bump for every `feat:` or `fix:` PR (registry additions are a MINOR bump). Bump it, then commit everything the sync touched:
+
 ```bash
-git add registry.json README.md CLAUDE.md docs/index.html
+python - <<'PY'
+from pathlib import Path
+major, minor, _ = Path("VERSION").read_text().strip().split(".")
+Path("VERSION").write_text(f"{major}.{int(minor) + 1}.0\n")
+PY
+git add VERSION registry.json README.md CLAUDE.md docs/
 git commit -s -m "feat: add Cloudflare Developer Tools to registry"
 git push -u origin feat/register-cloudflare
 gh pr create \
@@ -136,19 +158,24 @@ gh pr create \
   --body "Registers the Cloudflare Workers and Pages tool. Status: beta. 6 skills, 4 rules, 20 MCP tools."
 ```
 
+`git add docs/` picks up everything the sync can rewrite (`docs/index.html`, `docs/search-index.json`, `docs/robots.txt`, `docs/sitemap.xml`).
+
 ## Step 8: Address review and merge
 
-The PR triggers:
+The PR must pass the 8 required checks (names as shown on the PR):
 
 | Check | What it verifies |
 |-------|------------------|
-| `validate-registry` | Schema validity of the new entry |
-| `validate-scaffold` | Scaffold output still passes leak scan |
-| `sync-check` | Derived artifacts match `registry.json` |
-| `safety-scan` | No leaked secrets, emails, or drive-letter paths |
-| DCO | Every commit signed off |
+| `Validate registry.json` | `scripts/validate_registry.py` accepts the whole registry |
+| `Validate docs site` | Catalog site files exist |
+| `Validate scaffold` | Scaffold output still renders and passes born-green checks |
+| `Registry sync check` | Derived artifacts match `registry.json` |
+| `Public-repo safety scan` | No leaked secrets, emails, local paths, or unsafe DOM sinks |
+| `feat/fix commits require VERSION bump` | The `VERSION` bump from Step 7 |
+| `CodeQL` | Python security scan |
+| `Run drift_check tests` | The test suite on Python 3.11 to 3.13 |
 
-Fix any failures, push the fix commit signed off. Once green and reviewed by a CODEOWNER, merge with squash.
+DCO sign-off is checked separately. Fix any failures and push the fix commit signed off. No approving review is required (solo-maintainer repo); once every check is green, a maintainer merges with squash. Merging a `VERSION` bump cuts a meta-repo release.
 
 ## Step 9: Update the GitHub About section
 
