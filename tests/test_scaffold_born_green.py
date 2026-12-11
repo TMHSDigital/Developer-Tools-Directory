@@ -611,3 +611,51 @@ def test_label_sync_matches_the_hardened_meta_workflow(rendered, label):
         assert "${{" not in run, step.get("name")
         assert "--force" not in run
     assert 'grep -qx "$label"' in job["steps"][-1]["run"]
+
+
+# #192: these assertions used to be ~25 shell greps in validate.yml's
+# "Validate scaffold" job against one rendered plugin. As pytest cases they
+# run for every plugin render and gate merges through "Run drift_check tests".
+PLUGIN_CASES = sorted(k for k, v in _CASES.items() if v["type"] == "cursor-plugin")
+
+
+def _text(repo: Path, rel: str) -> str:
+    return (repo / rel).read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize("label", PLUGIN_CASES)
+def test_plugin_workflow_regressions(rendered, label):
+    repo = rendered[label]
+    major, minor, _patch = _meta_version_parts()
+    validate = _text(repo, ".github/workflows/validate.yml")
+    drift = _text(repo, ".github/workflows/drift-check.yml")
+    release = _text(repo, ".github/workflows/release.yml")
+    assert "validate-counts" in validate
+    assert "validate-version" in validate
+    # The meta action pin and the checker ref are derived from VERSION (#150).
+    assert f"drift-check@v{major}.{minor}" in drift
+    assert re.search(rf"^\s*meta-repo-ref: v{major}\.{minor}$", drift, re.MULTILINE)
+    # The version is bumped in the PR; CI only tags (#201).
+    assert "git commit" not in release and "git push origin main" not in release
+    assert 'tag -f "v$major"' in release
+    dependabot = _text(repo, ".github/dependabot.yml")
+    assert 'package-ecosystem: "github-actions"' in dependabot
+
+
+@pytest.mark.parametrize("label", PLUGIN_CASES)
+def test_plugin_doc_regressions(rendered, label):
+    import datetime
+
+    repo = rendered[label]
+    assert re.search(r"^\*\*Version:\*\* 0\.1\.0", _text(repo, "CLAUDE.md"), re.MULTILINE)
+    roadmap = _text(repo, "ROADMAP.md")
+    assert "<!-- standards-version:" in roadmap
+    assert re.search(r"^\*\*Current:\*\* v0\.1\.0", roadmap, re.MULTILINE)
+    assert "<!-- standards-version:" in _text(repo, "AGENTS.md")
+    license_text = _text(repo, "LICENSE")
+    # The year is derived at generation time (UTC), like the scaffold does.
+    year = datetime.datetime.now(datetime.timezone.utc).year
+    assert f"Copyright (c) {year} TM Hospitality Strategies" in license_text
+    assert "SPDX-License-Identifier: CC-BY-NC-ND-4.0" in license_text
+    contributing = _text(repo, "CONTRIBUTING.md")
+    assert "Developer Certificate of Origin" in contributing and "Signed-off-by" in contributing
