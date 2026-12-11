@@ -52,6 +52,35 @@ jobs:
         run: python3 scripts/check_docs_site.py --require-node
 
 
+  catalog-smoke:
+    permissions:
+      contents: read
+    name: Catalog browser smoke
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      # Pinned in one place; bump deliberately (#268).
+      PLAYWRIGHT_VERSION: "1.66.0"
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+
+      # Playwright is installed outside the checkout so the repo keeps no
+      # node_modules or lockfile for a single test.
+      - name: Install Playwright and Chromium
+        run: |
+          npm install --prefix "$RUNNER_TEMP/pw" --no-audit --no-fund "playwright@${PLAYWRIGHT_VERSION}"
+          npx --prefix "$RUNNER_TEMP/pw" playwright install --with-deps chromium
+
+      # Search, chips, URL state, empty state and reset on docs/index.html.
+      - name: Catalog search and filters work in a browser
+        run: NODE_PATH="$RUNNER_TEMP/pw/node_modules" node tests/browser/catalog_smoke.cjs
+
   validate-scaffold:
     permissions:
       contents: read
