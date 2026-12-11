@@ -53,7 +53,7 @@ SPDX = dict(LICENSE_FILES)
 # (DTD#122). Bump here when the meta-repo moves to a new major.
 ACTION_PINS = {
     "actions/checkout": "v7",
-    "actions/setup-node": "v6",
+    "actions/setup-node": "v7",
     "actions/setup-python": "v7",
     "actions/configure-pages": "v6",
     "actions/upload-pages-artifact": "v5",
