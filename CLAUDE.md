@@ -16,6 +16,7 @@ Developer Tools Directory is a **meta-repository** that catalogs, standardizes, 
 ```
 Developer-Tools-Directory/
   registry.json              # Source of truth for all tool repos
+  registry.schema.json       # JSON Schema for registry.json (generated from validate_registry.py)
   standards/                 # Convention docs (structure, CI/CD, testing, MCP, security, licensing, etc.)
   scaffold/
     create-tool.py           # Python repo generator (Jinja2)
@@ -53,11 +54,13 @@ Array of tool objects. Each entry has: `name`, `repo`, `slug`, `description`, `t
 
 There is intentionally no per-tool `version` field. Tool repos release often (any PR can bump the version), so a catalog-pinned version re-stales on each tool's next release; the catalog tracks tools by repo and homepage instead. Do not reintroduce it.
 
+`registry.schema.json` is the same contract as a JSON Schema, generated from the validator's constants by the sync script; CONTRIBUTING.md shows the editor mapping.
+
 When updating, run `python scripts/sync_from_registry.py` to regenerate every derived artifact. The `sync-check` CI job blocks PRs that drift.
 
 ### scripts/sync_from_registry.py
 
-Pure-stdlib Python script that regenerates README tables and stats, CLAUDE.md cataloged tools and totals, and the embedded registry JSON in `docs/index.html`. Modes: no flag (write), `--check` (CI drift detection), `--about` (print the `gh repo edit` command for the GitHub About section, run locally).
+Pure-stdlib Python script that regenerates README tables and stats, CLAUDE.md cataloged tools and totals, the embedded registry JSON in `docs/index.html`, and `registry.schema.json`. Modes: no flag (write), `--check` (CI drift detection), `--about` (print the `gh repo edit` command for the GitHub About section, run locally).
 
 ### scaffold/create-tool.py
 

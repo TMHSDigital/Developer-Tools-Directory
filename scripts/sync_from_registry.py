@@ -36,9 +36,9 @@ from pathlib import Path
 from typing import Any
 
 try:  # imported as scripts.sync_from_registry (tests, scaffold)
-    from scripts.validate_registry import CATEGORIES, COUNTED_STATUSES, STATUSES
+    from scripts.validate_registry import CATEGORIES, COUNTED_STATUSES, STATUSES, json_schema
 except ImportError:  # run directly as scripts/sync_from_registry.py
-    from validate_registry import CATEGORIES, COUNTED_STATUSES, STATUSES
+    from validate_registry import CATEGORIES, COUNTED_STATUSES, STATUSES, json_schema
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 REGISTRY_PATH = REPO_ROOT / "registry.json"
@@ -654,6 +654,20 @@ def write_if_changed(
     return True
 
 
+def render_registry_schema() -> str:
+    return json.dumps(json_schema(), indent=2, ensure_ascii=False) + "\n"
+
+
+def sync_schema(check: bool, root: Path = REPO_ROOT) -> bool:
+    """registry.schema.json, generated from the validator's constants
+    (#182). Managed only when the file exists, like the crawler files, so a
+    minimal catalog copy is not forced to carry it."""
+    path = root / "registry.schema.json"
+    if not path.is_file():
+        return False
+    return write_if_changed(path, path.read_text(encoding="utf-8"), render_registry_schema(), check, root)
+
+
 def sync_all(root: Path = REPO_ROOT, check: bool = False) -> bool:
     """Regenerate (or check) every derived artifact under ``root`` from
     ``root/registry.json``. Returns True if anything drifted (check mode)
@@ -664,6 +678,7 @@ def sync_all(root: Path = REPO_ROOT, check: bool = False) -> bool:
     drift |= sync_readme(entries, check, root)
     drift |= sync_claude(entries, check, root)
     drift |= sync_index(entries, check, root)
+    drift |= sync_schema(check, root)
     return drift
 
 
