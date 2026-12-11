@@ -69,7 +69,7 @@ Templates in `scaffold/templates/` produce: GitHub Actions workflows, README.md,
 
 ### docs/ (catalog site)
 
-Static single page; all CSS and JS are inline in `docs/index.html` (there is no separate stylesheet or script file). No build step. No external CDN. `sync_from_registry.py` pre-renders the tool cards, filter chips, and hero stats so the page works without JavaScript; the inline script fetches `registry.json` at runtime (falling back to the embedded copy) and layers search and filtering on top. The `pages.yml` workflow copies `registry.json` and `assets/` into `docs/` and stamps the footer date at deploy time. Refresh search data with `python site-template/aggregate_search.py --clone`. Never use `innerHTML`/`eval` with registry data - the safety-scan CI job blocks reintroduction.
+Static single page; all CSS and JS are inline in `docs/index.html` (there is no separate stylesheet or script file). No build step. No external CDN. `sync_from_registry.py` pre-renders the tool cards, filter chips, and hero stats so the page works without JavaScript; the inline script fetches `registry.json` at runtime (falling back to the embedded copy) and layers search and filtering on top. The `pages.yml` workflow copies `registry.json` and `assets/` into `docs/` and stamps the footer date at deploy time. Refresh search data with `python site-template/aggregate_search.py --clone`. The same script checks the registry's `skills`/`rules`/`mcpTools` counts against fresh clones (`--check-counts`; `--write-counts` fixes them, then run the sync script); `fleet-counts.yml` runs the check weekly. MCP tools are only compared for repos that ship `mcp-tools.json`. Never use `innerHTML`/`eval` with registry data - the safety-scan CI job blocks reintroduction.
 
 ### standards/
 
@@ -80,27 +80,27 @@ Markdown documents defining conventions for every tool repo. The index in [`stan
 <!-- registry:tools:start -->
 | Tool | Type | Skills | Rules | MCP Tools |
 |------|------|-------:|------:|----------:|
-| CFX Developer Tools | Plugin | 9 | 6 | 6 |
-| Unity Developer Tools | Plugin | 18 | 8 | 4 |
+| CFX Developer Tools | Plugin | 10 | 6 | 11 |
+| Unity Developer Tools | Plugin | 18 | 8 | 5 |
 | Docker Developer Tools | Plugin | 17 | 10 | 150 |
-| Home Lab Developer Tools | Plugin | 22 | 11 | 50 |
+| Home Lab Developer Tools | Plugin | 22 | 11 | 57 |
 | Mobile App Developer Tools | Plugin | 43 | 12 | 36 |
 | Plaid Developer Tools | Plugin | 17 | 7 | 30 |
-| Monday Cursor Plugin | Plugin | 21 | 8 | 45 |
+| Monday Cursor Plugin | Plugin | 21 | 8 | 44 |
 | Steam Cursor Plugin | Plugin | 30 | 9 | 26 |
-| Steam MCP Server | MCP Server | 0 | 0 | 26 |
+| Steam MCP Server | MCP Server | 0 | 0 | 45 |
 | Developer Tools MCP | MCP Server | 0 | 0 | 7 |
 | CFX MCP | MCP Server | 0 | 0 | 3 |
-| Blender Developer Tools | Plugin | 18 | 9 | 0 |
-| Local AI MCP | MCP Server | 0 | 0 | 16 |
-| Screencast MCP | MCP Server | 0 | 0 | 25 |
+| Blender Developer Tools | Plugin | 26 | 16 | 0 |
+| Local AI MCP | MCP Server | 0 | 0 | 22 |
+| Screencast MCP | MCP Server | 0 | 0 | 63 |
 | Tailscale MCP | MCP Server | 0 | 0 | 6 |
-| Godot Correctness MCP | MCP Server | 0 | 0 | 10 |
+| Godot Correctness MCP | MCP Server | 0 | 0 | 12 |
 | Bounty Radar MCP | MCP Server | 0 | 0 | 1 |
 <!-- registry:tools:end -->
 
 <!-- registry:stats:start -->
-**Totals:** 195 skills, 80 rules, 441 MCP tools across 17 repos
+**Totals:** 204 skills, 87 rules, 518 MCP tools across 17 repos
 <!-- registry:stats:end -->
 
 ## Development Workflow
