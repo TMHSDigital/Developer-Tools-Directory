@@ -23,7 +23,7 @@ on:
   workflow_dispatch:
     inputs:
       repos:
-        description: 'comma-separated slugs to check (empty = all active in registry.json)'
+        description: 'comma-separated owner/name or name slugs to check (empty = every live repo in registry.json). A partial run does not update the sticky issue.'
         required: false
         default: ''
   pull_request:
@@ -36,10 +36,11 @@ on:
 permissions: {}
 
 concurrency:
-  # Coalesce queued runs of the same trigger; do NOT cancel an in-flight
-  # check (the sticky-issue upsert is non-idempotent during the gh edit
-  # window).
-  group: drift-check-${{ github.ref }}
+  # Every run that can write the sticky issue (push, schedule, dispatch)
+  # shares one group so two upserts never overlap; the find-then-create
+  # upsert is not atomic. Pull-request runs never write the issue and are
+  # grouped per PR ref. Do NOT cancel an in-flight check.
+  group: ${{ github.event_name == 'pull_request' && format('drift-check-pr-{0}', github.ref) || 'drift-check-sticky' }}
   cancel-in-progress: false
 
 jobs:
@@ -68,9 +69,14 @@ jobs:
           # GraphQL updateIssue (only REST createIssue), causing 'edit'
           # to fail after the first 'create' succeeded.
           issues-token: ${{ secrets.GITHUB_TOKEN }}
-          # Only the meta-repo's own runs upsert the sticky issue. Tool
-          # repos consume this composite action with update-sticky-issue=false.
-          update-sticky-issue: 'true'
+          # Only the meta-repo's own main-branch, scheduled and full
+          # dispatch runs upsert the sticky issue. Pull-request runs execute
+          # unmerged checker code and must never rewrite or close the live
+          # report; a dispatch limited to some repos is a partial report.
+          # Tool repos consume this composite action with
+          # update-sticky-issue=false.
+          update-sticky-issue: ${{ github.event_name != 'pull_request' && inputs.repos == '' }}
+          repos: ${{ inputs.repos }}
           meta-repo-ref: ${{ github.sha }}
 
       - name: Report outcome
