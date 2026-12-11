@@ -1,10 +1,12 @@
 name: Release Drafter
 
+# Runs on pushes to main only: the draft is built from merged PRs and their
+# labels, which label-sync.yml applies on every PR. The former
+# pull_request_target trigger only ran the autolabeler (a duplicate of
+# label-sync) and had started failing at startup on every PR (#258).
 on:
   push:
     branches: [main]
-  pull_request_target:
-    types: [opened, reopened, synchronize]
 
 permissions: {}
 
@@ -12,12 +14,13 @@ jobs:
   update-release-draft:
     name: Draft release notes
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     permissions:
       contents: write
       pull-requests: write
     steps:
-      # Third-party action under pull_request_target: pinned to a commit SHA
-      # (see .github/workflows/README.md). It never checks out PR code.
+      # Third-party action with contents: write, pinned to a commit SHA
+      # (see .github/workflows/README.md).
       - uses: release-drafter/release-drafter@d1a19e60e81a7e650d00a7de9277f87e439117ea # v7.11.0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

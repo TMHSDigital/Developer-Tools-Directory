@@ -16,6 +16,7 @@ jobs:
       contents: read
     name: Validate registry.json
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
 
@@ -30,6 +31,7 @@ jobs:
       contents: read
     name: Validate docs site
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
         with:
@@ -55,6 +57,7 @@ jobs:
       contents: read
     name: Validate scaffold
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
 
@@ -174,6 +177,7 @@ jobs:
       contents: read
     name: Registry sync check
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
 
@@ -189,6 +193,7 @@ jobs:
       contents: read
     name: Public-repo safety scan
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
 
@@ -254,6 +259,7 @@ jobs:
     name: feat/fix commits require VERSION bump
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
         with:
@@ -336,6 +342,7 @@ jobs:
       contents: read
     name: Tests (Python ${{ matrix.python }})
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
@@ -374,6 +381,7 @@ jobs:
     if: always()
     needs: test-matrix
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - name: All Python versions passed
         env:

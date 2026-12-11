@@ -38,20 +38,5 @@ change-template: "- $TITLE (#$NUMBER) @$AUTHOR"
 change-title-escapes: '\<*_&'
 exclude-labels:
   - "skip-changelog"
-autolabeler:
-  - label: "documentation"
-    files:
-      - "*.md"
-      - "docs/**"
-  - label: "ci"
-    files:
-      - ".github/**"
-  - label: "standards"
-    files:
-      - "standards/**"
-  - label: "scaffold"
-    files:
-      - "scaffold/**"
-  - label: "registry"
-    files:
-      - "registry.json"
+# PR labels come from .github/workflows/label-sync.yml (path rules), not an
+# autolabeler here; this workflow runs only on pushes to main (#258).

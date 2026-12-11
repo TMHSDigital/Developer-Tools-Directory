@@ -17,6 +17,7 @@ jobs:
   sync:
     name: Sync README, CLAUDE.md, and docs from registry
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       contents: write
       pull-requests: write
