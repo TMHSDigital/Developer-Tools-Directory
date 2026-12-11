@@ -19,3 +19,5 @@ jobs:
         with:
           mode: self
           format: gh-summary
+          # Same ref as the uses: pin, so the checker code is pinned too.
+          meta-repo-ref: v{{ meta_major }}.{{ meta_minor }}

@@ -9,7 +9,10 @@ build_site.py. Outputs a JSON search index to docs/search-index.json.
 import argparse
 import contextlib
 import json
+import os
+import re
 import shutil
+import stat
 import subprocess
 import sys
 import tempfile
@@ -17,19 +20,26 @@ from pathlib import Path
 
 from build_site import load_json, load_mcp_tools, parse_rules, parse_skills
 
-import re
-
-BACKSLASH = chr(92)
+REPO_ROOT = Path(__file__).resolve().parent.parent
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
+from scripts import sync_from_registry as sync  # noqa: E402  (one search-index builder, #170)
 
 # Fallback extraction for repos that ship no mcp-tools.json manifest: read
 # tool names straight from the server source. Python FastMCP servers use
 # ``@mcp.tool()`` on a function; TypeScript servers call
 # ``server.tool("name", ...)`` or ``server.registerTool("name", ...)``.
 _PY_TOOL_RE = re.compile(
-    r"@\w+\.tool\((?P<args>[^)]*)\)\s*(?:async\s+)?def\s+(?P<fn>\w+)"
+    # Decorator arguments may nest one level of parentheses, e.g.
+    # @mcp.tool(annotations=ToolAnnotations(readOnlyHint=True)); a bare
+    # @mcp.tool without parentheses also registers a tool.
+    r"@\w+\.tool(?:\((?P<args>(?:[^()]|\([^()]*\))*)\))?\s*(?:async\s+)?def\s+(?P<fn>\w+)"
 )
 _PY_NAME_ARG_RE = re.compile(r"name\s*=\s*['\"]([^'\"]+)['\"]")
 _TS_TOOL_RE = re.compile(r"\.(?:registerTool|tool)\(\s*['\"]([A-Za-z0-9_.-]+)['\"]")
+# registerTool(TOOL, ...) where the same file declares const TOOL = "name".
+_TS_TOOL_IDENT_RE = re.compile(r"\.(?:registerTool|tool)\(\s*([A-Za-z_][A-Za-z0-9_]*)\s*,")
+_TS_CONST_RE = re.compile(r"\bconst\s+([A-Za-z_][A-Za-z0-9_]*)\s*=\s*['\"]([A-Za-z0-9_.-]+)['\"]")
 _SKIP_DIRS = {"node_modules", "dist", "build", ".git", "tests", "test", "__tests__"}
 
 
@@ -50,13 +60,15 @@ def scan_source_tool_names(repo_root: Path) -> list[str]:
         for path in _iter_sources(py_root, ".py"):
             text = path.read_text(encoding="utf-8", errors="replace")
             for m in _PY_TOOL_RE.finditer(text):
-                explicit = _PY_NAME_ARG_RE.search(m.group("args"))
+                explicit = _PY_NAME_ARG_RE.search(m.group("args") or "")
                 names.add(explicit.group(1) if explicit else m.group("fn"))
     for ts_root in (repo_root / "src", repo_root / "mcp-server" / "src"):
         if ts_root.is_dir():
             for path in _iter_sources(ts_root, ".ts"):
                 text = path.read_text(encoding="utf-8", errors="replace")
                 names.update(_TS_TOOL_RE.findall(text))
+                consts = dict(_TS_CONST_RE.findall(text))
+                names.update(consts[i] for i in _TS_TOOL_IDENT_RE.findall(text) if i in consts)
     return sorted(names)
 
 
@@ -67,50 +79,85 @@ def build_index(
 ) -> list[dict]:
     """Build search index entries from registry + local repo data.
 
-    Basic fields (name, description, type, topics, npm, url, homepage) always
-    come from the registry. Skill/rule/MCP-tool names come from a local repo
-    checkout when one is available; otherwise they are preserved from
-    *existing* (a prior index keyed by slug) so refreshing without a full
-    fleet checkout does not discard data that was scanned earlier.
+    The entries come from the same builder ``sync_from_registry`` uses
+    (``build_search_index``), so the two can never disagree on fields or
+    defaults (#170). Skill/rule/MCP-tool names are then overwritten only
+    for repos with a local checkout; everything else keeps the names from
+    *existing* (a prior index keyed by slug), so a partial refresh does not
+    discard data scanned earlier.
     """
     registry = load_json(registry_path)
-    existing = existing or {}
-    index = []
+    index = sync.build_search_index(registry, existing or {})
 
-    for tool in registry:
-        slug = tool.get("slug", "")
-        prior = existing.get(slug, {})
-        entry = {
-            "name": tool["name"],
-            "slug": slug,
-            "description": tool.get("description", ""),
-            "type": tool.get("type", ""),
-            "topics": tool.get("topics", []),
-            "npm": tool.get("npm", ""),
-            "url": f"https://github.com/{tool['repo']}",
-            "homepage": tool.get("homepage", ""),
-            "skills": list(prior.get("skills", [])),
-            "rules": list(prior.get("rules", [])),
-            "mcpTools": list(prior.get("mcpTools", [])),
-        }
-
-        repo_root = repo_dirs.get(slug)
-        if repo_root and repo_root.is_dir():
-            skills = parse_skills(repo_root)
-            entry["skills"] = [s["name"] for s in skills]
-
-            rules = parse_rules(repo_root)
-            entry["rules"] = [r["name"] for r in rules]
-
-            mcp_tools = load_mcp_tools(repo_root)
-            if mcp_tools:
-                entry["mcpTools"] = [t["name"] for t in mcp_tools]
-            else:
-                entry["mcpTools"] = scan_source_tool_names(repo_root)
-
-        index.append(entry)
+    for entry in index:
+        repo_root = repo_dirs.get(entry["slug"])
+        if not (repo_root and repo_root.is_dir()):
+            continue
+        entry["skills"] = [s["name"] for s in parse_skills(repo_root)]
+        entry["rules"] = [r["name"] for r in parse_rules(repo_root)]
+        mcp_tools = load_mcp_tools(repo_root)
+        if mcp_tools:
+            entry["mcpTools"] = [t["name"] for t in mcp_tools]
+        else:
+            entry["mcpTools"] = scan_source_tool_names(repo_root)
 
     return index
+
+
+COUNT_FIELDS = ("skills", "rules", "mcpTools")
+
+
+def _checkable_fields(repo_root: Path) -> tuple[str, ...]:
+    """Skills and rules are always counted from the checkout. MCP tools are
+    only authoritative when the repo declares them in mcp-tools.json; the
+    source scan is a best-effort fallback for search and can miss tools
+    registered through computed names."""
+    if load_mcp_tools(repo_root):
+        return COUNT_FIELDS
+    return ("skills", "rules")
+
+
+def count_mismatches(registry: list[dict], index: list[dict], repo_dirs: dict[str, Path]) -> list[str]:
+    """Registry counts that disagree with what a real checkout contains.
+
+    Only slugs with a checkout in *repo_dirs* are compared: an index entry
+    carried over from a previous run says nothing about the repo today.
+    """
+    by_slug = {e["slug"]: e for e in index}
+    problems = []
+    for tool in registry:
+        slug = tool.get("slug", "")
+        root = repo_dirs.get(slug)
+        if root is None or not root.is_dir() or slug not in by_slug:
+            continue
+        for field in _checkable_fields(root):
+            actual = len(by_slug[slug][field])
+            if tool.get(field) != actual:
+                problems.append(f"{slug}: {field} is {tool.get(field)} in registry.json, repo has {actual}")
+    return problems
+
+
+def write_counts(registry_path: Path, index: list[dict], repo_dirs: dict[str, Path]) -> int:
+    """Set registry counts of scanned repos to the scanned list lengths (MCP
+    tools only where mcp-tools.json exists). Returns fields changed."""
+    registry = load_json(registry_path)
+    by_slug = {e["slug"]: e for e in index}
+    changed = 0
+    for tool in registry:
+        slug = tool.get("slug", "")
+        root = repo_dirs.get(slug)
+        if root is None or not root.is_dir() or slug not in by_slug:
+            continue
+        for field in _checkable_fields(root):
+            actual = len(by_slug[slug][field])
+            if tool.get(field) != actual:
+                tool[field] = actual
+                changed += 1
+    if changed:
+        registry_path.write_text(
+            json.dumps(registry, indent=2, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n"
+        )
+    return changed
 
 
 def main():
@@ -148,27 +195,68 @@ def main():
             "current index without a local fleet checkout."
         ),
     )
+    parser.add_argument(
+        "--check-counts",
+        action="store_true",
+        help=(
+            "exit 1 when a scanned repo's skill/rule/MCP-tool count differs from "
+            "registry.json (only repos with a real checkout are compared)"
+        ),
+    )
+    parser.add_argument(
+        "--write-counts",
+        action="store_true",
+        help="update registry.json counts for scanned repos (then run scripts/sync_from_registry.py)",
+    )
     args = parser.parse_args()
     with contextlib.ExitStack() as stack:
-        _run(args, stack)
+        sys.exit(_run(args, stack))
+
+
+CLONE_TIMEOUT_SECONDS = 300
+
+
+def _remove_readonly(func, path, _exc) -> None:
+    """rmtree error hook: git pack files are read-only on Windows, so clear
+    the bit and retry once (same approach as drift_check.snapshot)."""
+    try:
+        os.chmod(path, stat.S_IWRITE)
+        func(path)
+    except OSError:
+        pass
+
+
+def _rmtree(path: Path) -> None:
+    if sys.version_info >= (3, 12):
+        shutil.rmtree(path, onexc=_remove_readonly)
+    else:  # pragma: no cover - older interpreters
+        shutil.rmtree(path, onerror=_remove_readonly)
 
 
 def _shallow_clone(repo: str, dest: Path) -> bool:
     """Clone ``owner/name`` at depth 1. Returns False (with a warning) on
-    failure so one unreachable repo does not abort the whole index."""
-    result = subprocess.run(
-        ["git", "clone", "--quiet", "--depth", "1", f"https://github.com/{repo}.git", str(dest)],
-        capture_output=True,
-        text=True,
-        timeout=300,
-    )
+    failure, including a timeout or a missing git, so one unreachable repo
+    does not abort the whole index."""
+    try:
+        result = subprocess.run(
+            ["git", "clone", "--quiet", "--depth", "1", f"https://github.com/{repo}.git", str(dest)],
+            capture_output=True,
+            text=True,
+            timeout=CLONE_TIMEOUT_SECONDS,
+        )
+    except subprocess.TimeoutExpired:
+        print(f"warning: clone timed out after {CLONE_TIMEOUT_SECONDS}s for {repo}", file=sys.stderr)
+        return False
+    except OSError as exc:
+        print(f"warning: clone could not start for {repo}: {exc}", file=sys.stderr)
+        return False
     if result.returncode != 0:
         print(f"warning: clone failed for {repo}: {result.stderr.strip()}", file=sys.stderr)
         return False
     return True
 
 
-def _run(args: argparse.Namespace, stack: contextlib.ExitStack) -> None:
+def _run(args: argparse.Namespace, stack: contextlib.ExitStack) -> int:
 
     repo_dirs: dict[str, Path] = {}
 
@@ -193,7 +281,7 @@ def _run(args: argparse.Namespace, stack: contextlib.ExitStack) -> None:
 
     if args.clone:
         tmp_root = Path(tempfile.mkdtemp(prefix="dtd-search-"))
-        stack.callback(shutil.rmtree, tmp_root, True)
+        stack.callback(_rmtree, tmp_root)
         for tool in load_json(args.registry):
             slug = tool["slug"]
             if slug in repo_dirs:
@@ -212,19 +300,42 @@ def _run(args: argparse.Namespace, stack: contextlib.ExitStack) -> None:
             existing = {}
 
     index = build_index(args.registry, repo_dirs, existing)
+    scanned = {slug for slug, path in repo_dirs.items() if path.is_dir()}
+    no_manifest = sorted(s for s in scanned if not load_mcp_tools(repo_dirs[s]))
 
     args.out.parent.mkdir(parents=True, exist_ok=True)
-    # Same serialization as scripts/sync_from_registry.py (script-safe JSON
-    # plus a trailing newline) so a refresh does not trip the sync check.
-    raw = json.dumps(index, separators=(",", ":"), ensure_ascii=False)
-    for ch, esc in (("<", "u003c"), (">", "u003e"), ("&", "u0026")):
-        raw = raw.replace(ch, BACKSLASH + esc)
-    args.out.write_text(raw + "\n", encoding="utf-8", newline="\n")
+    # Written by sync_from_registry's own renderer, byte-for-byte what sync
+    # would write for the same index.
+    args.out.write_text(sync.render_search_index(index) + "\n", encoding="utf-8", newline="\n")
+    # docs/index.html embeds a copy of the search index. When the real
+    # catalog index is refreshed, update that copy too so the required
+    # "Registry sync check" stays clean (#170).
+    catalog_root = args.out.resolve().parent.parent
+    if (
+        args.out.name == "search-index.json"
+        and args.out.resolve().parent.name == "docs"
+        and (catalog_root / "docs" / "index.html").is_file()
+        and args.registry.resolve() == (catalog_root / "registry.json").resolve()
+    ):
+        sync.sync_index(load_json(args.registry), False, catalog_root)
 
     total_skills = sum(len(e["skills"]) for e in index)
     total_rules = sum(len(e["rules"]) for e in index)
     total_mcp = sum(len(e["mcpTools"]) for e in index)
     print(f"Wrote {args.out} ({len(index)} tools, {total_skills} skills, {total_rules} rules, {total_mcp} MCP tools)")
+
+    if args.write_counts:
+        changed = write_counts(args.registry, index, repo_dirs)
+        print(f"Updated {changed} count field(s) in {args.registry}; run scripts/sync_from_registry.py")
+    if args.check_counts:
+        problems = count_mismatches(load_json(args.registry), index, repo_dirs)
+        for line in problems:
+            print(f"::error::{line}", file=sys.stderr)
+        if no_manifest:
+            print("mcpTools not checked (no mcp-tools.json): " + ", ".join(no_manifest))
+        print(f"Count check: {len(scanned)} repo(s) compared, {len(problems)} mismatch(es)")
+        return 1 if problems else 0
+    return 0
 
 
 if __name__ == "__main__":

@@ -7,9 +7,9 @@
     "type": "cursor-plugin",
     "category": "game-dev",
     "homepage": "https://tmhsdigital.github.io/CFX-Developer-Tools/",
-    "skills": 9,
+    "skills": 10,
     "rules": 6,
-    "mcpTools": 6,
+    "mcpTools": 11,
     "extras": {
       "snippets": 24,
       "templates": 11,
@@ -39,7 +39,7 @@
     "homepage": "https://tmhsdigital.github.io/Unity-Developer-Tools/",
     "skills": 18,
     "rules": 8,
-    "mcpTools": 4,
+    "mcpTools": 5,
     "extras": {
       "snippets": 20,
       "templates": 5
@@ -93,7 +93,7 @@
     "homepage": "https://tmhsdigital.github.io/Home-Lab-Developer-Tools/",
     "skills": 22,
     "rules": 11,
-    "mcpTools": 50,
+    "mcpTools": 57,
     "extras": {},
     "npm": "@tmhs/homelab-mcp",
     "topics": [
@@ -170,7 +170,7 @@
     "homepage": "https://tmhsdigital.github.io/Monday-Cursor-Plugin/",
     "skills": 21,
     "rules": 8,
-    "mcpTools": 45,
+    "mcpTools": 44,
     "extras": {},
     "topics": [
       "monday",
@@ -220,7 +220,7 @@
     "homepage": "https://www.npmjs.com/package/@tmhs/steam-mcp",
     "skills": 0,
     "rules": 0,
-    "mcpTools": 26,
+    "mcpTools": 45,
     "extras": {},
     "npm": "@tmhs/steam-mcp",
     "topics": [
@@ -289,8 +289,8 @@
     "type": "cursor-plugin",
     "category": "3d-media",
     "homepage": "https://tmhsdigital.github.io/Blender-Developer-Tools/",
-    "skills": 18,
-    "rules": 9,
+    "skills": 26,
+    "rules": 16,
     "mcpTools": 0,
     "extras": {
       "snippets": 17,
@@ -319,7 +319,7 @@
     "homepage": "https://tmhsdigital.github.io/local-ai-mcp/",
     "skills": 0,
     "rules": 0,
-    "mcpTools": 16,
+    "mcpTools": 22,
     "extras": {},
     "topics": [
       "mcp",
@@ -345,7 +345,7 @@
     "homepage": "https://tmhsdigital.github.io/screencast-mcp/",
     "skills": 0,
     "rules": 0,
-    "mcpTools": 25,
+    "mcpTools": 63,
     "extras": {},
     "topics": [
       "mcp-server",
@@ -397,7 +397,7 @@
     "homepage": "https://tmhsdigital.github.io/godot-correctness-mcp/",
     "skills": 0,
     "rules": 0,
-    "mcpTools": 10,
+    "mcpTools": 12,
     "extras": {},
     "topics": [
       "mcp",

@@ -36,6 +36,8 @@
 #             patch updates automatically)
 #   - @<SHA>  (full commit SHA; strictest, manual maintenance; used only when
 #             a consumer needs to freeze the action at a specific point)
+# With meta-repo-ref unset, sync.py is checked out at the same ref as the
+# `uses:` pin (github.action_ref), so each style freezes the script too.
 # The meta-repo's tag pipeline maintains @v1 and the @v1.X floating tags on
 # every release. See DTD#14 for the floating-tag automation status. The
 # drift-check@v1.7 lessons apply: @main from a tool repo means every
@@ -64,11 +66,11 @@ inputs:
   python-version:
     description: 'Python interpreter for the sync script.'
     required: false
-    default: '3.11'
+    default: '3.12'
   meta-repo-ref:
-    description: 'git ref of TMHSDigital/Developer-Tools-Directory to use for the sync script. Defaults to v1 (floating major, auto-maintained by release.yml on every release).'
+    description: 'git ref of TMHSDigital/Developer-Tools-Directory to use for the sync script. Empty (default) means the same ref the caller pinned in `uses:` (github.action_ref), so the action YAML and sync.py always match. If that ref cannot be determined, falls back to the floating v1 tag, never main.'
     required: false
-    default: 'v1'
+    default: ''
   caller-path:
     description: 'Path inside GITHUB_WORKSPACE that points at the caller checkout. Defaults to "." (root).'
     required: false
@@ -79,10 +81,10 @@ outputs:
     description: 'true if at least one doc file was modified, false if every file was already aligned or absent.'
     value: ${{ steps.run.outputs.changed }}
   files-changed:
-    description: 'Space-separated list of files modified, relative to the caller checkout. Empty when changed=false.'
+    description: 'Space-separated list of the file names modified (basenames such as CHANGELOG.md). Empty when changed=false.'
     value: ${{ steps.run.outputs.files-changed }}
   changelog-action:
-    description: 'One of: inserted, idempotent, missing. Reflects what happened to CHANGELOG.md.'
+    description: 'One of: inserted, updated (dated an existing "- Unreleased" heading for this version), idempotent, missing. Reflects what happened to CHANGELOG.md.'
     value: ${{ steps.run.outputs.changelog-action }}
   claude-action:
     description: 'One of: updated, idempotent, missing.'
@@ -110,12 +112,31 @@ runs:
     # an attempted runner.temp fix shipped in v1.8.1 broke checkout entirely,
     # and v1.8.2 introduced the cleanup-step pattern that actually works.
     # Regression-tested in tests/test_release_doc_sync.py.
+    # sync.py must come from the same ref as this action.yml, or a newer YAML
+    # can call an older script with flags it does not know. Explicit input
+    # first, then the caller's `uses:` ref, then floating v1.
+    - name: Resolve sync script ref
+      id: ref
+      shell: bash
+      env:
+        INPUT_REF: ${{ inputs.meta-repo-ref }}
+        ACTION_REF: ${{ github.action_ref }}
+      run: |
+        ref="${INPUT_REF:-$ACTION_REF}"
+        if [ -z "$ref" ]; then
+          ref="v1"
+          echo "::warning::could not determine the action's own ref; using floating v1"
+        fi
+        echo "ref=$ref" >> "$GITHUB_OUTPUT"
+        echo "release-doc-sync ref: $ref"
+
     - name: Checkout release-doc-sync script
       uses: actions/checkout@v7
       with:
         repository: TMHSDigital/Developer-Tools-Directory
-        ref: ${{ inputs.meta-repo-ref }}
+        ref: ${{ steps.ref.outputs.ref }}
         path: .release-doc-sync
+        persist-credentials: false
 
     - name: Set up Python
       uses: actions/setup-python@v7

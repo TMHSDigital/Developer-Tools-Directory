@@ -23,7 +23,7 @@ The `registry.json` schema allows all six values. CI validates.
 - No stability guarantee.
 - May have skeleton tests.
 - `README.md` clearly labels experimental status.
-- Does not appear in the default catalog view; surfaces behind a filter.
+- Shown in the catalog with an "experimental" badge, and counted in the aggregate stats.
 
 ### `beta`
 
@@ -62,7 +62,7 @@ The `registry.json` schema allows all six values. CI validates.
 
 - Past the sunset date of a deprecation, or abandoned.
 - GitHub repo is archived (read-only).
-- Removed from the default catalog view.
+- Not shown on the catalog site and not counted in the aggregate stats.
 - Entry remains in `registry.json` for historical record, but sorts last.
 
 ## Transitions
@@ -111,13 +111,19 @@ A PR updating `status` from `beta` to `active` links to the commit for each chec
 
 | Status | Display |
 | --- | --- |
-| `experimental` | Hidden by default, appears with "Show experimental" filter |
-| `beta` | Shown, badged "Beta" |
+| `experimental` | Shown, badged "experimental" |
+| `beta` | Shown, badged "beta" |
 | `active` | Shown, no badge |
-| `maintenance` | Shown, badged "Maintenance" |
-| `deprecated` | Shown, muted style, badged "Deprecated" |
-| `archived` | Hidden by default, appears with "Show archived" filter |
+| `maintenance` | Shown, badged "maintenance" |
+| `deprecated` | Shown, badged "deprecated" |
+| `archived` | Not shown |
+
+Every shown tool has a card from the first load; the status filter narrows the view to one status. It lists only the statuses that at least one tool has.
 
 ## Metrics
 
-Aggregate stats on the catalog site and in `README.md` count only `active` and `maintenance` tools by default. Experimental, beta, deprecated, and archived tools are excluded unless the reader toggles the relevant filter.
+The aggregate stats (the catalog hero, the `README.md` and `CLAUDE.md` totals, and the GitHub About line) count every tool the catalog shows: every status except `archived`. The same rule decides which repos the fleet About report checks.
+
+The fleet drift check (`--all`) covers every status except `deprecated` and `archived`, the tools still receiving changes.
+
+These sets are defined once, as `STATUSES`, `COUNTED_STATUSES` and `FLEET_LIVE_STATUSES` in [`scripts/validate_registry.py`](../scripts/validate_registry.py); every script imports them.

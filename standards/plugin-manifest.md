@@ -53,13 +53,6 @@ The `validate.yml` workflow checks:
 
 ## Version Management
 
-The `version` field is the **single source of truth** for the project version. The release workflow:
+The `version` field is the **single source of truth** for the project version. Bump it in the pull request that should release (`feat:` minor, `feat!:` or `BREAKING CHANGE` major, anything else patch), and update the README badge, `CHANGELOG.md`, the `CLAUDE.md` `**Version:**` line and the `ROADMAP.md` `**Current:**` line in the same PR. The `validate-version` job fails the PR if they disagree.
 
-1. Reads the current version from this file
-2. Determines the bump type from conventional commit messages
-3. Computes the new semver version
-4. Writes the new version back to this file
-5. Updates the README badge to match
-6. Commits with `[skip ci]`, tags, and creates a GitHub Release
-
-Never manually change the version. If you need to force a specific version, do so through the release workflow or by creating a manual tag.
+On merge, `release.yml` reads this field, creates tag `vX.Y.Z` if it does not exist yet, and creates the GitHub Release. It never writes to `main`. A hand-made tag does not change this field, so do not create release tags manually. See [versioning.md](versioning.md).

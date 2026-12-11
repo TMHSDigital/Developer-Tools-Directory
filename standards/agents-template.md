@@ -19,11 +19,11 @@ and how to contribute correctly.
 **Documentation site:** <URL> (auto-deployed on push to main)
 ```
 
-`X.Y.Z` matches the `Developer-Tools-Directory` `VERSION` the tool repo is aligned with. Update it when the tool repo is re-aligned with a new meta-repo release; do not update it on every commit.
+`X.Y.Z` matches the `Developer-Tools-Directory` `STANDARDS_VERSION` the tool repo is aligned with (not the meta-repo `VERSION`). Update it when the tool repo is re-aligned with a new meta-repo release; do not update it on every commit.
 
 **Rationale:** the HTML comment format preserves the pure-Markdown, prose-first convention of `AGENTS.md` and `CLAUDE.md` (no YAML frontmatter in files that render as rendered docs), while giving the drift checker in `Developer-Tools-Directory` a deterministic signal to detect which version of the ecosystem standards a tool repo was last aligned with.
 
-`SKILL.md` and `.mdc` rule files use a different mechanism: a YAML frontmatter field named `standards-version`, placed alongside `name`, `description`, `globs`, `alwaysApply`. Those files are metadata-first component files rather than prose documents, so frontmatter is the natural home for the signal. See `standards/skills.md` and `standards/rules.md` for the full frontmatter conventions.
+`SKILL.md` and `.mdc` rule files use a different mechanism: a YAML frontmatter field named `standards-version`, placed alongside the file's other frontmatter fields. Those files are metadata-first component files rather than prose documents, so frontmatter is the natural home for the signal. See `standards/skills.md` and `standards/rules.md` for the full frontmatter conventions.
 
 ### 2. Repository Overview
 
@@ -64,9 +64,9 @@ Describe each workflow in the repo, what it does, and what triggers it. Include 
 ## Version management
 
 - The **source of truth** for the current version is `.cursor-plugin/plugin.json`.
-- The release workflow auto-bumps it and the README badge on every qualifying
-  push to main.
-- Never manually change the version.
+- Bump it in the PR that should release and update the README badge,
+  CHANGELOG, CLAUDE.md and ROADMAP.md to match; `release.yml` tags it on merge
+  and never writes to main.
 ```
 
 ### 6. Code Conventions

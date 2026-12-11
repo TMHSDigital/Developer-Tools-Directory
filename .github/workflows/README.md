@@ -6,22 +6,36 @@ CI/CD for the Developer Tools Directory meta-repo. See [`standards/ci-cd.md`](..
 
 | File | Trigger | Purpose |
 |------|---------|---------|
-| `validate.yml` | PR and push to main | Registry schema, docs existence, scaffold dry-run, sync-check, safety scan, version-bump-check |
+| `validate.yml` | PR and push to main | Registry schema, docs site structure, scaffold dry-run, sync-check, safety scan, version-bump-check, ruff and the pytest matrix (required check `Run drift_check tests`) |
 | `sync.yml` | Push to main (registry.json changes), manual | Regenerate derived artifacts and open a PR |
 | `pages.yml` | Push to main (docs/, assets/, registry.json changes) | Deploy catalog site to GitHub Pages |
-| `release.yml` | Push to main (code changes) | Release when `VERSION` is ahead of latest tag; no-op if equal; fail if lower |
+| `release.yml` | Every push to main, manual | Release when `VERSION` is ahead of latest tag; no-op if equal; fail if lower |
+| `drift-check.yml` | Push to main (checker or standards changes), PRs, weekly schedule, manual | Run the fleet drift checker via the composite action and keep the sticky drift report issue current |
+| `fleet-counts.yml` | Weekly schedule, manual | Fail when registry skill/rule/MCP-tool counts drift from the tool repos |
 | `release-drafter.yml` | PR activity and push to main | Draft release notes from PRs |
+| `catalog-refresh.yml` | Weekly schedule, manual | Rebuild the search index from fresh clones and open a PR when it changed; report GitHub About drift in the run summary |
 | `stale.yml` | Weekly schedule | Mark and close inactive issues and PRs |
 | `codeql.yml` | Push/PR to main and weekly schedule | CodeQL security scanning |
 | `dependency-review.yml` | PR to main | Audit new dependencies |
 | `label-sync.yml` | PR open/sync | Auto-label PRs by changed paths |
+
+## Composite actions
+
+Tool repos consume two composite actions from this repo, pinned to a release tag (`@v1` or `@v1.MINOR`), never `@main`:
+
+| Action | Used by | Purpose |
+|--------|---------|---------|
+| `.github/actions/drift-check` | tool repos (`mode: self`) and `drift-check.yml` (`mode: all`) | Run `scripts/drift_check`, write the summary, optionally update the sticky issue |
+| `.github/actions/release-doc-sync` | tool-repo `release.yml` | Align CHANGELOG, CLAUDE.md and ROADMAP with the released version (`standards/release-doc-sync.md`) |
+
+Both check out the checker code at the same ref as the `uses:` pin unless `meta-repo-ref` is set.
 
 ## Action pinning convention
 
 Third-party actions are pinned by full commit SHA, with the version tag in a comment:
 
 ```yaml
-- uses: peter-evans/create-pull-request@c5a7806660adbe173f04e3e038b0ccdcd758773c # v6.1.0
+- uses: peter-evans/create-pull-request@3ffccacd46053766916f087ce41d627c0b8cf2d1 # v8.1.3
 ```
 
 First-party GitHub actions (`actions/`, `github/`) may use a major-version tag:
@@ -118,5 +132,5 @@ When a third-party action releases a new version:
 
 - `release-drafter/release-drafter` in `release-drafter.yml` is SHA-pinned (v7.10.0). It runs under `pull_request_target` but never checks out PR code. Dependabot proposes SHA bumps.
 - Both conventions above are enforced by `tests/test_workflow_hygiene.py` (workflows) and `tests/test_composite_action_shape.py` (composite actions).
-- `peter-evans/create-pull-request` in `sync.yml` is SHA-pinned. Update as releases land.
+- `peter-evans/create-pull-request` in `sync.yml` and `catalog-refresh.yml` is SHA-pinned. Update as releases land.
 - `sync.yml` opens its PR with `secrets.SYNC_PR_TOKEN` when set. GitHub does not start `pull_request` workflows for PRs created with the default `GITHUB_TOKEN`, so without that secret the required checks never run on the sync PR. Fallback: close and reopen the PR (or push an empty commit to `chore/registry-sync`) to trigger them. To enable, add a fine-grained PAT scoped to this repo with Contents and Pull requests read/write as the `SYNC_PR_TOKEN` Actions secret.

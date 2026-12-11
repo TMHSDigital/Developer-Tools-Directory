@@ -1,6 +1,5 @@
 from pathlib import Path
 
-import pytest
 
 from scripts.drift_check.checks.broken_refs import (
     BrokenRefsCheck,

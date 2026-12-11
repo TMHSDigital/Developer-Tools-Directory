@@ -37,7 +37,7 @@ from pathlib import Path
 from typing import List, Optional, Sequence
 
 from .signals import _classify_by_name  # reuse path -> format classifier
-from .types import Pragma, PragmaFormat
+from .models import Pragma
 
 
 _HTML_PRAGMA_RE = re.compile(
@@ -114,6 +114,10 @@ def _extract_yaml_pragmas(content: bytes) -> Sequence[Pragma]:
     """Parse the ``drift-ignore:`` field inside the first YAML frontmatter
     block. Accepts short and long forms. Degrades to ``()`` on anything
     unexpected."""
+    # Strip a leading BOM like detect_signal does, so a drift-ignore in a
+    # BOM-prefixed SKILL.md is honored (#155).
+    if content.startswith(b"\xef\xbb\xbf"):
+        content = content[3:]
     lines = content.replace(b"\r\n", b"\n").split(b"\n")
     if not lines or not _YAML_FENCE_RE.match(lines[0]):
         return ()

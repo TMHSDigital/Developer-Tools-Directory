@@ -2,6 +2,8 @@
 
 The `release-doc-sync` composite action keeps `CHANGELOG.md`, `CLAUDE.md`, and `ROADMAP.md` aligned with the new `plugin.json` version on every auto-release. It exists because `release.yml` only edits `plugin.json` and the README badge today, which lets doc-consistency tests fail on every PR after a release until the docs are manually updated. This document is the contract that tool-repo `release.yml` workflows consume.
 
+> **Status:** newly scaffolded tool repos do not use this action. They bump the version and update these docs in the PR, and `release.yml` only tags (see [versioning.md](versioning.md)), because a release job that commits to `main` cannot run under the branch protection that [ci-cd.md](ci-cd.md) requires. The action stays supported for existing tool repos that still use the commit-on-release model until they migrate.
+
 ## Source
 
 - Action: `.github/actions/release-doc-sync/action.yml`
@@ -10,10 +12,14 @@ The `release-doc-sync` composite action keeps `CHANGELOG.md`, `CLAUDE.md`, and `
 
 ## Pinning
 
-Tool repos MUST consume this action via the floating major tag `@v1` (or a full commit SHA), never `@main`: `@main` from a tool repo means every meta-repo PR can break every tool-repo release. The meta-repo's `release.yml` moves `v1` (and the `v1.MINOR` tag) to each new `1.x.y` release automatically, so `@v1` always runs the latest compatible version. The scaffold emits this pin, derived from the meta `VERSION`.
+Tool repos MUST consume this action via a floating tag (`@v1` or `@v1.MINOR`) or a full commit SHA, never `@main`: `@main` from a tool repo means every meta-repo PR can break every tool-repo release. The meta-repo's `release.yml` moves `v1` and the current `v1.MINOR` tag to each new `1.x.y` release automatically. The scaffold emits `@vMAJOR.MINOR`, derived from the meta `VERSION`, with a matching `meta-repo-ref`.
+
+The pin covers the sync script too. With `meta-repo-ref` unset, the action checks out `sync.py` at the same ref as the `uses:` pin (`github.action_ref`), so `action.yml` and the script always match. If that ref cannot be determined it falls back to `v1`, never `main`.
 
 ```yaml
-uses: TMHSDigital/Developer-Tools-Directory/.github/actions/release-doc-sync@v1
+uses: TMHSDigital/Developer-Tools-Directory/.github/actions/release-doc-sync@v1.20
+with:
+  meta-repo-ref: v1.20
 ```
 
 ## Inputs
@@ -24,8 +30,8 @@ uses: TMHSDigital/Developer-Tools-Directory/.github/actions/release-doc-sync@v1
 | `previous-version` | yes | -- | Previous plugin version. Used to scope CLAUDE.md replacements so unrelated version mentions are not mangled. |
 | `repository` | no | `${{ github.repository }}` | `owner/repo` for constructing the GitHub release-notes URL in the CHANGELOG entry. |
 | `release-date` | no | today (UTC) | `YYYY-MM-DD` date stamp for the new CHANGELOG header. |
-| `python-version` | no | `3.11` | Python interpreter for the sync script. |
-| `meta-repo-ref` | no | `v1.0` | git ref of `TMHSDigital/Developer-Tools-Directory` to use for the sync script. |
+| `python-version` | no | `3.12` | Python interpreter for the sync script. |
+| `meta-repo-ref` | no | empty (the `uses:` ref, else `v1`) | git ref of `TMHSDigital/Developer-Tools-Directory` to use for the sync script. |
 | `caller-path` | no | `.` | Path inside `GITHUB_WORKSPACE` that points at the caller checkout. |
 
 ## Outputs
@@ -34,7 +40,7 @@ uses: TMHSDigital/Developer-Tools-Directory/.github/actions/release-doc-sync@v1
 | --- | --- |
 | `changed` | `true` if at least one doc file was modified, `false` otherwise. |
 | `files-changed` | Space-separated list of file basenames modified. Empty when `changed=false`. |
-| `changelog-action` | One of `inserted`, `idempotent`, `missing`. |
+| `changelog-action` | One of `inserted`, `updated` (an existing `## [X.Y.Z] - Unreleased` heading was dated), `idempotent`, `missing`. |
 | `claude-action` | One of `updated`, `idempotent`, `missing`. |
 | `roadmap-action` | One of `updated`, `idempotent`, `missing`. |
 

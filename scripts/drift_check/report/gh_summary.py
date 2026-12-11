@@ -16,7 +16,7 @@ import os
 from pathlib import Path
 from typing import Iterable, List, Sequence
 
-from ..types import Finding, RepoSnapshot
+from ..models import Finding, RepoSnapshot
 
 
 SEV_EMOJI = {"error": "❌", "warn": "⚠️", "info": "ℹ️"}

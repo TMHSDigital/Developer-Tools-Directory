@@ -7,6 +7,7 @@ on:
       - "docs/**"
       - "assets/**"
       - "registry.json"
+      - "registry.schema.json"
   workflow_dispatch:
 
 permissions: {}
@@ -27,8 +28,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - name: Copy registry into docs for client-side fetch
-        run: cp registry.json docs/registry.json
+      - name: Publish registry.json and its schema next to the catalog
+        run: cp registry.json registry.schema.json docs/
 
       - name: Copy assets into docs
         run: |

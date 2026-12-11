@@ -1,8 +1,10 @@
-pytest>=9.1.1,<10.0
+pytest>=9.2.0,<10.0
 # PyYAML is required by the YAML-validating tests (test_release_doc_sync.py,
 # test_composite_action_shape.py). Without it those tests pytest.importorskip
 # and silently skip in CI, hiding real coverage.
-PyYAML>=6.0.3,<7.0
+PyYAML>=6.0.4,<7.0
 # Jinja2 is required by the born-green scaffold integration test, which renders
 # a repo of each type and runs the drift checker against the output.
 Jinja2>=3.1.6,<4.0
+# jsonschema checks that registry.schema.json agrees with validate_registry.py.
+jsonschema>=4.23,<5.0

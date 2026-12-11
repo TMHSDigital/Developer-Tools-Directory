@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { SERVER_NAME, createServer, hello } from "../server.js";
 
 describe("{{ slug }}", () => {
@@ -9,5 +11,27 @@ describe("{{ slug }}", () => {
 
   it("builds a server without connecting a transport", () => {
     expect(createServer("0.0.0-test")).toBeDefined();
+  });
+
+  // The JSON Schema clients see is generated from the zod shapes by the MCP
+  // SDK. A zod or SDK major can change it without failing anything else
+  // (zod 4 drops additionalProperties: false), so pin what is emitted.
+  // Update the expected schema deliberately when you change a tool.
+  it("emits the expected inputSchema for each tool", async () => {
+    const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
+    const server = createServer("0.0.0-test");
+    const client = new Client({ name: "schema-test", version: "0.0.0" });
+    await Promise.all([server.connect(serverSide), client.connect(clientSide)]);
+    const { tools } = await client.listTools();
+    await client.close();
+    const hello = tools.find((t) => t.name === "hello");
+    expect(hello?.inputSchema).toEqual({
+      $schema: "http://json-schema.org/draft-07/schema#",
+      type: "object",
+      properties: {
+        name: { type: "string", default: "world", description: "Who to greet" },
+      },
+      additionalProperties: false,
+    });
   });
 });

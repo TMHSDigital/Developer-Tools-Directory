@@ -1,4 +1,4 @@
-name: Release
+{% raw %}name: Release
 
 on:
   push:
@@ -13,170 +13,57 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  version-and-release:
-    name: Bump version, tag, and release
+  tag-and-release:
+    name: Tag and release
     runs-on: ubuntu-latest
-    if: "!contains(github.event.head_commit.message, '[skip ci]')"
     steps:
-{% raw %}
+      # main is protected and is NEVER written to by CI. Bump the version in
+      # .cursor-plugin/plugin.json (and the docs that quote it) in your PR;
+      # validate.yml checks they agree. On merge this job only tags and
+      # creates the GitHub Release for that version.
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-          token: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Get current version
-        id: current
+      - name: Read version from plugin.json
+        id: ver
         run: |
-{% endraw %}
-{% if type == 'cursor-plugin' %}
-          version=$(python3 -c "import json; print(json.load(open('.cursor-plugin/plugin.json'))['version'])")
-{% else %}
-          version=$(python3 -c "import json; print(json.load(open('package.json'))['version'])")
-{% endif %}
-{% raw %}
-          echo "version=$version" >> "$GITHUB_OUTPUT"
-          echo "Current version: $version"
-
-      - name: Determine bump type from commits
-        id: bump
-        run: |
-          last_tag=$(git describe --tags --abbrev=0 2>/dev/null || echo "")
-          if [ -z "$last_tag" ]; then
-            commits=$(git log --oneline --format="%s")
-          else
-            commits=$(git log "$last_tag"..HEAD --oneline --format="%s")
+          v=$(python3 -c "import json; print(json.load(open('.cursor-plugin/plugin.json'))['version'])")
+          if ! [[ "$v" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::plugin.json version is not MAJOR.MINOR.PATCH"
+            exit 1
           fi
-
-          echo "Commits since last release:"
-          echo "$commits"
-
-          bump="patch"
-          if echo "$commits" | grep -qiE "^(feat|feature)(\(.+\))?!:|BREAKING CHANGE"; then
-            bump="major"
-          elif echo "$commits" | grep -qiE "^(feat|feature)(\(.+\))?:"; then
-            bump="minor"
-          fi
-
-          echo "bump=$bump" >> "$GITHUB_OUTPUT"
-          echo "Bump type: $bump"
-
-      - name: Compute new version
-        id: new
-        run: |
-          current="${{ steps.current.outputs.version }}"
-          bump="${{ steps.bump.outputs.bump }}"
-
-          IFS='.' read -r major minor patch <<< "$current"
-
-          # Initial release: when there is no prior tag, hold version at the
-          # value already in the manifest. The first release is cut at the
-          # scaffolded version (typically 0.1.0) instead of bumping to 0.2.0
-          # on the first feat: commit. After the first tag exists, normal
-          # conventional-commit-driven bumping resumes.
-          last_tag=$(git describe --tags --abbrev=0 2>/dev/null || echo "")
-          if [ -z "$last_tag" ]; then
-            new_version="$current"
-          else
-            case "$bump" in
-              major) major=$((major + 1)); minor=0; patch=0 ;;
-              minor) minor=$((minor + 1)); patch=0 ;;
-              patch) patch=$((patch + 1)) ;;
-            esac
-            new_version="$major.$minor.$patch"
-          fi
-
-          echo "version=$new_version" >> "$GITHUB_OUTPUT"
-          echo "New version: $new_version"
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+          echo "plugin.json version: $v"
 
       - name: Check if tag already exists
         id: check
+        env:
+          VERSION: ${{ steps.ver.outputs.version }}
         run: |
-          new_version="${{ steps.new.outputs.version }}"
-          if git rev-parse "v$new_version" >/dev/null 2>&1; then
+          if git rev-parse "v$VERSION" >/dev/null 2>&1; then
             echo "skip=true" >> "$GITHUB_OUTPUT"
-            echo "Tag v$new_version already exists, skipping"
+            echo "Tag v$VERSION exists; nothing to release. Bump the version in your PR to release."
           else
             echo "skip=false" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Update version files
-        if: steps.check.outputs.skip == 'false'
-        env:
-          NEW_VERSION: ${{ steps.new.outputs.version }}
-          OLD_VERSION: ${{ steps.current.outputs.version }}
-        run: |
-          python3 -c "
-          import json, os
-
-          new_version = os.environ['NEW_VERSION']
-          old_version = os.environ['OLD_VERSION']
-{% endraw %}
-{% if type == 'cursor-plugin' %}
-
-          path = '.cursor-plugin/plugin.json'
-          with open(path) as f:
-              data = json.load(f)
-          data['version'] = new_version
-          with open(path, 'w') as f:
-              json.dump(data, f, indent=2)
-              f.write('\n')
-{% endif %}
-
-          readme = 'README.md'
-          if os.path.exists(readme):
-              with open(readme) as f:
-                  content = f.read()
-              content = content.replace(
-                  f'version-{old_version}-blue',
-                  f'version-{new_version}-blue'
-              )
-              with open(readme, 'w') as f:
-                  f.write(content)
-          "
-      - name: Sync release docs
-        if: steps.check.outputs.skip == 'false'
-        uses: TMHSDigital/Developer-Tools-Directory/.github/actions/release-doc-sync@v{{ meta_major }}
-        with:
-{% raw %}
-          plugin-version: ${{ steps.new.outputs.version }}
-          previous-version: ${{ steps.current.outputs.version }}
-{% endraw %}
-          meta-repo-ref: v{{ meta_major }}.{{ meta_minor }}.{{ meta_patch }}
-{% raw %}
-
-      - name: Commit version bump
-        if: steps.check.outputs.skip == 'false'
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -A
-          if git diff --cached --quiet; then
-            echo "No changes to commit"
-          else
-            git commit -m "chore: bump version to ${{ steps.new.outputs.version }} [skip ci]"
-            git push origin main
-          fi
-
-      - name: Create and push tags
-        if: steps.check.outputs.skip == 'false'
-        run: |
-          new_version="${{ steps.new.outputs.version }}"
-          IFS='.' read -r major minor _patch <<< "$new_version"
-
-          git tag "v$new_version"
-          git tag -f "v$major"
-          git tag -f "v$major.$minor"
-
-          git push origin "v$new_version"
-          git push origin "v$major" --force
-          git push origin "v$major.$minor" --force
-
-      - name: Create GitHub Release
+      - name: Tag and release
         if: steps.check.outputs.skip == 'false'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ steps.ver.outputs.version }}
         run: |
-          gh release create "v${{ steps.new.outputs.version }}" \
-            --title "v${{ steps.new.outputs.version }}" \
-            --generate-notes
+          set -euo pipefail
+          v="$VERSION"
+          IFS='.' read -r major minor _patch <<< "$v"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git tag "v$v"
+          git tag -f "v$major"
+          git tag -f "v$major.$minor"
+          git push origin "v$v"
+          git push origin "v$major" --force
+          git push origin "v$major.$minor" --force
+          gh release create "v$v" --title "v$v" --generate-notes
 {% endraw %}

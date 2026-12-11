@@ -36,9 +36,9 @@ from pathlib import Path
 from typing import Any
 
 try:  # imported as scripts.sync_from_registry (tests, scaffold)
-    from scripts.validate_registry import CATEGORIES
+    from scripts.validate_registry import CATEGORIES, COUNTED_STATUSES, STATUSES, json_schema
 except ImportError:  # run directly as scripts/sync_from_registry.py
-    from validate_registry import CATEGORIES
+    from validate_registry import CATEGORIES, COUNTED_STATUSES, STATUSES, json_schema
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 REGISTRY_PATH = REPO_ROOT / "registry.json"
@@ -58,52 +58,26 @@ STANDARDS_REPO_BLOB = (
     "https://github.com/TMHSDigital/Developer-Tools-Directory/blob/main/standards"
 )
 
-# Curated display order and short descriptions for the standards grid. The grid
-# is generated from the actual standards/*.md listing (README excluded), so a
-# new standard file always gets a card and the count badge tracks the directory.
-# A file missing from this map still renders, using its filename and a fallback.
-STANDARDS_ORDER = [
-    "folder-structure",
-    "plugin-manifest",
-    "ci-cd",
-    "github-pages",
-    "commit-conventions",
-    "readme-template",
-    "agents-template",
-    "versioning",
-    "release-doc-sync",
-    "testing",
-    "skills",
-    "rules",
-    "mcp-server",
-    "security",
-    "licensing",
-    "scope",
-    "born-green-contract",
-    "lifecycle",
-    "writing-style",
-]
-STANDARDS_META = {
-    "folder-structure": ("Folder Structure", "Canonical repository layout for plugins and MCP servers"),
-    "plugin-manifest": ("Plugin Manifest", "plugin.json specification and required fields"),
-    "ci-cd": ("CI/CD", "GitHub Actions workflows every repo must have"),
-    "github-pages": ("GitHub Pages", "Documentation site setup and deployment"),
-    "commit-conventions": ("Commit Conventions", "Conventional commits and version bumping rules"),
-    "readme-template": ("README Template", "Standard README structure and required sections"),
-    "agents-template": ("AGENTS.md Template", "AI agent guidance file structure"),
-    "versioning": ("Versioning", "Semver management and automated release flow"),
-    "release-doc-sync": ("Release Doc Sync", "Composite action contract for keeping CHANGELOG, CLAUDE, and ROADMAP in sync after a release"),
-    "testing": ("Testing", "Test frameworks, minimum coverage bar, and CI wiring"),
-    "skills": ("Skills", "SKILL.md structure and frontmatter conventions"),
-    "rules": ("Rules", ".mdc structure, globs, and the secrets rule pattern"),
-    "mcp-server": ("MCP Server", "Tool naming, runtime, transport, and destructive operation handling"),
-    "security": ("Security", "Vulnerability disclosure, secrets handling, and workflow supply chain"),
-    "licensing": ("Licensing", "DCO + inbound license grant model"),
-    "scope": ("Scope", "What belongs in the directory and what does not"),
-    "born-green-contract": ("Born-Green Contract", "Acceptance criterion that any generator must produce a release-ready repo"),
-    "lifecycle": ("Lifecycle", "Tool status transitions from experimental to archived"),
-    "writing-style": ("Writing Style", "Prose conventions across all repos"),
-}
+# The standards grid follows the Quick Reference table in standards/README.md
+# (the authoritative index): its order, titles and summaries (#192). A
+# standards/*.md file missing from that table still gets a card, after the
+# listed ones, titled from its H1.
+_QUICK_REF_ROW = re.compile(r"^\|\s*\[([^\]]+)\]\(([\w.-]+)\.md\)\s*\|\s*(.*?)\s*\|\s*$")
+
+
+def standards_index(standards_dir: "Path | None" = None) -> list[tuple[str, str, str]]:
+    """(slug, title, summary) rows from standards/README.md, in order."""
+    readme = (standards_dir or STANDARDS_DIR) / "README.md"
+    if not readme.is_file():
+        return []
+    rows = []
+    for line in readme.read_text(encoding="utf-8").splitlines():
+        m = _QUICK_REF_ROW.match(line.strip())
+        if m:
+            title, slug, summary = m.groups()
+            rows.append((slug, title.strip(), summary.replace("`", "").strip()))
+    return rows
+
 
 # Search-index entry fields that come from the registry. Skill/rule/MCP-tool
 # name arrays are preserved from the existing index (refreshed out-of-band by
@@ -168,13 +142,9 @@ def render_readme_descriptions(entries: list[dict[str, Any]]) -> str:
 
 
 def aggregate_stats(entries: list[dict[str, Any]]) -> dict[str, int]:
-    # Count every non-archived tool. Experimental, beta, and deprecated tools
-    # are real and visible in the catalog, so they count toward the totals; the
-    # hero JS in docs/index.html applies the same rule. Keep the two in sync.
-    excluded_statuses = {"archived"}
-    visible = [
-        e for e in entries if e.get("status", "active") not in excluded_statuses
-    ]
+    # One rule for every aggregate: COUNTED_STATUSES (every status except
+    # archived) from scripts/validate_registry.py.
+    visible = [e for e in entries if e.get("status", "active") in COUNTED_STATUSES]
     return {
         "repos": len(visible),
         "skills": sum(int(e.get("skills") or 0) for e in visible),
@@ -231,7 +201,8 @@ def render_embedded_registry(entries: list[dict[str, Any]]) -> str:
     return script_safe_json(entries)
 
 
-STATUS_ORDER = ("active", "beta", "experimental", "maintenance", "deprecated", "archived")
+# Status filter order: the default status first, then lifecycle order.
+STATUS_ORDER = ("active",) + tuple(s for s in STATUSES if s != "active")
 
 
 def render_filters(entries: list[dict[str, Any]]) -> str:
@@ -253,7 +224,10 @@ def render_filters(entries: list[dict[str, Any]]) -> str:
             f'data-filter="{esc(value)}" aria-pressed="{"true" if active else "false"}">'
             f"{esc(label)}</button>"
         )
-    statuses = [s for s in STATUS_ORDER if any(e.get("status") == s for e in entries)]
+    statuses = [
+        s for s in STATUS_ORDER
+        if s in COUNTED_STATUSES and any(e.get("status") == s for e in entries)
+    ]
     lines.append('    <label class="sr-only" for="statusFilter">Filter by status</label>')
     lines.append('    <select id="statusFilter" class="status-filter">')
     lines.append('      <option value="all">Any status</option>')
@@ -263,14 +237,47 @@ def render_filters(entries: list[dict[str, Any]]) -> str:
     return "\n".join(lines) + "\n"
 
 
+# Link icons for the card footers (static markup; the page script never
+# builds cards, #169).
+_REPO_SVG = (
+    '<svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 '
+    '3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23'
+    '-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87'
+    '.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64'
+    '-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 '
+    '2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 '
+    '8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>'
+)
+_DOCS_SVG = (
+    '<svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M4.72 3.22a.75.75 0 '
+    '011.06 0l3.75 3.75a.75.75 0 010 1.06l-3.75 3.75a.75.75 0 01-1.06-1.06L7.94 8 4.72 4.78a.75.75 0 '
+    '010-1.06z"/><path d="M10.72 3.22a.75.75 0 011.06 0l3.75 3.75a.75.75 0 010 1.06l-3.75 3.75a.75.75 0 '
+    '11-1.06-1.06L13.94 8l-3.22-3.22a.75.75 0 010-1.06z"/></svg>'
+)
+_NPM_SVG = (
+    '<svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M0 0v16h16V0H0zm13 '
+    '13H8V5h2.5v5.5H13V3H3v10h10V0z"/></svg>'
+)
+
+
+def _card_link(href: str, icon: str, label: str) -> str:
+    return (
+        f'<a class="card-link" href="{href}" target="_blank" rel="noopener">'
+        f'<span aria-hidden="true">{icon}</span>{label}</a>'
+    )
+
+
 def render_static_cards(entries: list[dict[str, Any]]) -> str:
-    """Server-rendered tool cards so crawlers, link unfurlers, and visitors
-    without JavaScript see the full catalog. The page script rebuilds the
-    grid from the same registry data and layers filtering on top."""
+    """The catalog's tool cards. This is the only card renderer: the page
+    script filters these cards in place and never rebuilds them (#169), so
+    crawlers, visitors without JavaScript and everyone else see the same
+    markup."""
     esc = html.escape
     out = []
     for e in entries:
         status = e.get("status", "active")
+        if status not in COUNTED_STATUSES:
+            continue  # archived tools are not shown on the catalog site
         is_mcp = e["type"] == "mcp-server"
         attrs = (
             f'data-type="{esc(e["type"])}" data-category="{esc(e.get("category", ""))}" '
@@ -306,18 +313,14 @@ def render_static_cards(entries: list[dict[str, Any]]) -> str:
             f'<span class="topic-tag">{esc(t)}</span>' for t in (e.get("topics") or [])[:5]
         )
         parts.append(f'        <div class="card-topics">{topics}</div>')
-        links = [
-            f'<a class="card-link" href="https://github.com/{esc(e["repo"])}" '
-            f'target="_blank" rel="noopener">Repository</a>'
-        ]
-        if e.get("homepage"):
-            links.append(
-                f'<a class="card-link" href="{esc(e["homepage"])}" target="_blank" rel="noopener">Docs</a>'
-            )
+        links = [_card_link(f'https://github.com/{esc(e["repo"])}', _REPO_SVG, "Repository")]
+        # Same rule as the README table: no Docs link for a tool that
+        # publishes no site.
+        if e.get("homepage") and e.get("pagesType") != "none":
+            links.append(_card_link(esc(e["homepage"]), _DOCS_SVG, "Docs"))
         if e.get("npm"):
             links.append(
-                f'<a class="card-link" href="https://www.npmjs.com/package/{esc(e["npm"])}" '
-                f'target="_blank" rel="noopener">npm</a>'
+                _card_link(f'https://www.npmjs.com/package/{esc(e["npm"])}', _NPM_SVG, "npm")
             )
         parts.append(f'        <div class="card-links">{"".join(links)}</div>')
         parts.append("      </div>")
@@ -348,20 +351,23 @@ def list_standards(standards_dir: Path = STANDARDS_DIR) -> list[str]:
     )
 
 
-def ordered_standards(present: list[str]) -> list[str]:
-    """Curated order first, then any unmapped files alphabetically."""
-    known = [s for s in STANDARDS_ORDER if s in present]
-    extra = sorted(s for s in present if s not in STANDARDS_ORDER)
+def ordered_standards(present: list[str], standards_dir: Path = STANDARDS_DIR) -> list[str]:
+    """standards/README.md order first, then any unlisted files alphabetically."""
+    listed = [slug for slug, _t, _s in standards_index(standards_dir)]
+    known = [s for s in listed if s in present]
+    extra = sorted(s for s in present if s not in listed)
     return known + extra
 
 
-def standard_title_desc(slug: str) -> tuple[str, str]:
-    if slug in STANDARDS_META:
-        return STANDARDS_META[slug]
-    # Fallback for an unmapped standard: parse H1 + first paragraph.
+def standard_title_desc(slug: str, standards_dir: Path = STANDARDS_DIR) -> tuple[str, str]:
+    """Plain-text title and description (callers escape them)."""
+    for row_slug, title, summary in standards_index(standards_dir):
+        if row_slug == slug:
+            return title, summary
+    # Fallback for a standard missing from the README: H1 + first paragraph.
     title = slug.replace("-", " ").title()
     desc = ""
-    md = STANDARDS_DIR / f"{slug}.md"
+    md = standards_dir / f"{slug}.md"
     if md.is_file():
         lines = md.read_text(encoding="utf-8").splitlines()
         for i, line in enumerate(lines):
@@ -376,16 +382,22 @@ def standard_title_desc(slug: str) -> tuple[str, str]:
     return title, desc
 
 
-def render_standards_grid(present: list[str]) -> str:
+def render_standards_grid(present: list[str], standards_dir: Path = STANDARDS_DIR) -> str:
+    # Titles and descriptions of unmapped standards come from Markdown, so
+    # they are escaped like every other generated value (#186). Escaping also
+    # keeps the grid free of "</div>", which replace_standards_grid relies on.
+    esc = html.escape
     cards = []
-    for slug in ordered_standards(present):
-        title, desc = standard_title_desc(slug)
+    for slug in ordered_standards(present, standards_dir):
+        title, desc = standard_title_desc(slug, standards_dir)
         cards.append(
-            f'          <a href="{STANDARDS_REPO_BLOB}/{slug}.md" '
+            f'          <a href="{STANDARDS_REPO_BLOB}/{esc(slug)}.md" '
             f'class="standard-card" target="_blank" rel="noopener">'
-            f"<h3>{title}</h3><p>{desc}</p></a>"
+            f"<h3>{esc(title)}</h3><p>{esc(desc)}</p></a>"
         )
-    return "\n" + "\n".join(cards) + "\n        "
+    body = "\n" + "\n".join(cards) + "\n        "
+    assert "</div>" not in body
+    return body
 
 
 def read_version(version_path: Path = VERSION_PATH) -> str:
@@ -569,7 +581,9 @@ def sync_index(entries: list[dict[str, Any]], check: bool, root: Path = REPO_ROO
     # Standards grid and count, sourced from the standards/*.md listing.
     present = list_standards(root / "standards")
     if present and 'class="standards-grid"' in new:
-        new = replace_standards_grid(new, render_standards_grid(present), index_path)
+        new = replace_standards_grid(
+            new, render_standards_grid(present, root / "standards"), index_path
+        )
         if 'id="standardsCount"' in new:
             new = replace_element_text_by_id(
                 new, "standardsCount", str(len(present)), index_path
@@ -608,6 +622,51 @@ def sync_index(entries: list[dict[str, Any]], check: bool, root: Path = REPO_ROO
     return html_drift or search_drift or seo_drift
 
 
+DIFF_MAX_LINES = 40
+DIFF_MAX_WIDTH = 160
+
+
+def _clip(line: str, at: int) -> str:
+    """A long line (the embedded JSON is one line) cut to a window around
+    column ``at``, where it first differs from the other side."""
+    if len(line) <= DIFF_MAX_WIDTH:
+        return line
+    start = max(0, min(at - DIFF_MAX_WIDTH // 2, len(line) - DIFF_MAX_WIDTH))
+    head = "..." if start > 0 else ""
+    tail = "..." if start + DIFF_MAX_WIDTH < len(line) else ""
+    return head + line[start:start + DIFF_MAX_WIDTH] + tail
+
+
+def drift_excerpt(current: str, new: str, name: str) -> str:
+    """A short unified diff of what the sync would change (#194): at most
+    DIFF_MAX_LINES lines, each clipped to the region that differs."""
+    import difflib
+
+    old_lines, new_lines = current.splitlines(), new.splitlines()
+    out: list[str] = []
+    matcher = difflib.SequenceMatcher(None, old_lines, new_lines, autojunk=False)
+    for tag, i1, i2, j1, j2 in matcher.get_opcodes():
+        if tag == "equal":
+            continue
+        out.append(f"@@ {name} line {i1 + 1} @@")
+        olds, news = old_lines[i1:i2], new_lines[j1:j2]
+        for k in range(max(len(olds), len(news))):
+            o = olds[k] if k < len(olds) else None
+            n = news[k] if k < len(news) else None
+            at = 0
+            if o is not None and n is not None:
+                at = next((x for x, (a, b) in enumerate(zip(o, n)) if a != b), min(len(o), len(n)))
+            if o is not None:
+                out.append("-" + _clip(o, at))
+            if n is not None:
+                out.append("+" + _clip(n, at))
+        if len(out) >= DIFF_MAX_LINES:
+            break
+    if len(out) > DIFF_MAX_LINES:
+        out = out[:DIFF_MAX_LINES] + ["... (diff truncated)"]
+    return "\n".join("    " + line for line in out)
+
+
 def write_if_changed(
     path: Path, current: str, new: str, check: bool, root: Path = REPO_ROOT
 ) -> bool:
@@ -619,10 +678,26 @@ def write_if_changed(
         rel = path
     if check:
         print(f"DRIFT: {rel} is out of sync with registry.json", file=sys.stderr)
+        print(drift_excerpt(current, new, str(rel)), file=sys.stderr)
+        print("Fix: run python scripts/sync_from_registry.py and commit the result.", file=sys.stderr)
         return True
     path.write_text(new, encoding="utf-8", newline="\n")
     print(f"updated: {rel}")
     return True
+
+
+def render_registry_schema() -> str:
+    return json.dumps(json_schema(), indent=2, ensure_ascii=False) + "\n"
+
+
+def sync_schema(check: bool, root: Path = REPO_ROOT) -> bool:
+    """registry.schema.json, generated from the validator's constants
+    (#182). Managed only when the file exists, like the crawler files, so a
+    minimal catalog copy is not forced to carry it."""
+    path = root / "registry.schema.json"
+    if not path.is_file():
+        return False
+    return write_if_changed(path, path.read_text(encoding="utf-8"), render_registry_schema(), check, root)
 
 
 def sync_all(root: Path = REPO_ROOT, check: bool = False) -> bool:
@@ -635,6 +710,7 @@ def sync_all(root: Path = REPO_ROOT, check: bool = False) -> bool:
     drift |= sync_readme(entries, check, root)
     drift |= sync_claude(entries, check, root)
     drift |= sync_index(entries, check, root)
+    drift |= sync_schema(check, root)
     return drift
 
 
@@ -657,7 +733,7 @@ def about_command(entries: list[dict[str, Any]]) -> str:
     )
 
 
-def main() -> int:
+def main(argv: "list[str] | None" = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "--check",
@@ -669,7 +745,7 @@ def main() -> int:
         action="store_true",
         help="Print the gh repo edit command to update the GitHub About section and exit.",
     )
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
 
     entries = load_registry()
 

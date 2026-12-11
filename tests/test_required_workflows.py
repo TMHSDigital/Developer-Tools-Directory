@@ -17,8 +17,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 
 from drift_check.checks.required_workflows import RequiredWorkflowsCheck
-from drift_check.types import (
-    DriftConfig,
+from drift_check.models import (
     Finding,
     RepoConfig,
     RepoSnapshot,
@@ -203,7 +202,9 @@ def test_config_tier_merge_adds_requirements() -> None:
         "types": {"cursor-plugin": {"required_workflows": ["release.yml"]}},
         "repos": {"my-repo": {"required_workflows": ["drift-check.yml"]}},
     }
-    import json, tempfile, os
+    import json
+    import tempfile
+    import os
     with tempfile.NamedTemporaryFile(
         mode="w", suffix=".json", delete=False, encoding="utf-8"
     ) as fh:

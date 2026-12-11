@@ -138,6 +138,22 @@ def sync_changelog(
 
     text = path.read_text(encoding="utf-8")
 
+    # The scaffold writes ``## [0.1.0] - Unreleased`` and the first release
+    # keeps that version, so the heading exists but has no date yet. Date it
+    # instead of treating it as already released.
+    undated = re.compile(
+        r"^(##\s*\[" + re.escape(plugin_version) + r"\]\s*-\s*)Unreleased[ \t]*$",
+        re.MULTILINE | re.IGNORECASE,
+    )
+    if undated.search(text):
+        new_text = undated.sub(lambda m: m.group(1) + release_date, text, count=1)
+        path.write_text(new_text, encoding="utf-8", newline="\n")
+        return FileResult(
+            path=path,
+            action="updated",
+            detail=f"dated ## [{plugin_version}] section {release_date}",
+        )
+
     if _has_release_heading(text, plugin_version):
         return FileResult(
             path=path,

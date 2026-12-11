@@ -33,10 +33,10 @@ This is an MCP server. It contains:
 
 - **Single branch**: `main` only. No develop/release branches.
 {% if type == 'cursor-plugin' %}
-- **Conventional commits** are required. The release workflow parses them:
-  - `feat:` or `feat(scope):` -- triggers a **minor** version bump
-  - `feat!:` or `BREAKING CHANGE` -- triggers a **major** version bump
-  - Everything else (`fix:`, `chore:`, `docs:`, etc.) -- triggers a **patch** bump
+- **Conventional commits** are required. Use them to decide your version bump, then apply it in your PR (see "Version management"); `release.yml` tags that version on merge, and CI never writes to `main`:
+  - `feat:` or `feat(scope):` -- bump the **minor** version
+  - `feat!:` or a `BREAKING CHANGE` trailer -- bump the **major** version
+  - everything else (`fix:`, `chore:`, `docs:`, etc.) -- bump the **patch** version
 {% else %}
 - **Conventional commits** are required. Use them to decide your version bump, then apply it in your PR (`npm version <patch|minor|major> --no-git-tag-version`); `release.yml` tags{% if not deployed_service %} and publishes{% endif %} that version on merge, and CI never writes to `main`:
   - `feat:` or `feat(scope):` -- bump the **minor** version
@@ -62,12 +62,7 @@ Checks:
 
 ### `release.yml` (runs on push to main)
 
-Automatic flow:
-1. Reads current version from `plugin.json`
-2. Determines bump type from conventional commit messages since last tag
-3. Computes new semver version
-4. Updates version files and README badge
-5. Commits with `[skip ci]`, creates git tag and GitHub Release
+Reads the version from `.cursor-plugin/plugin.json` and, if there is no matching tag yet, pushes the `v<version>` tag (plus the floating `vMAJOR` and `vMAJOR.MINOR` tags) and creates a GitHub Release. It only pushes tags and never writes to `main`; bump the version in your PR.
 
 ### `pages.yml` (deploys docs/ to GitHub Pages)
 
@@ -94,7 +89,7 @@ This is a deployed-service archetype: there is no npm package and no `publish.ym
 
 ### `publish.yml` (runs on release published or workflow_dispatch)
 
-Publishes the package to npm.
+Publishes the package to npm in two jobs. `build` (no OIDC token) requires a committed `package-lock.json`, runs `npm ci --ignore-scripts`, builds, tests, and packs the tarball. `publish` holds `id-token: write`, installs nothing from the project, and publishes that tarball with provenance. Commit the lockfile before your first release, or publishing stops with a clear error.
 {% endif %}
 
 ### `drift-check.yml`
@@ -118,8 +113,8 @@ Keeps repository labels in sync.
 
 {% if type == 'cursor-plugin' %}
 - The **source of truth** for the current version is `.cursor-plugin/plugin.json`.
-- The release workflow auto-bumps it and the README badge on every qualifying push to main.
-- Never manually change the version.
+- Bump it in the PR that should release, following conventional-commit intent, and update every file that quotes it in the same PR: the README version badge, a new `## [X.Y.Z] - YYYY-MM-DD` section in `CHANGELOG.md` (date the scaffold's `Unreleased` heading for the first release), the `**Version:**` line in `CLAUDE.md`, and the `**Current:**` line in `ROADMAP.md`. The `validate-version` job fails the PR if they disagree.
+- On merge, `release.yml` tags that version. A PR that does not bump the version merges without a release. `main` is protected and is never written to by CI.
 {% else %}
 - The **source of truth** for the current version is `package.json`.
 - Bump it in your PR with `npm version <patch|minor|major> --no-git-tag-version` (keeps the lockfile in sync) and update the README badge, following conventional-commit intent.
@@ -132,6 +127,7 @@ Keeps repository labels in sync.
 - No hardcoded credentials -- CI scans for password/token/api_key patterns.
 - Skills must have YAML frontmatter starting with `---`.
 - Rules use `.mdc` extension with frontmatter.
+- Conventional commits; bump the version deliberately in your PR (CI tags it).
 {% else %}
 - No hardcoded credentials -- CI scans for password/token/api_key patterns.
 - Conventional commits; bump the version deliberately in your PR (CI tags{% if not deployed_service %} and publishes{% endif %} it).
@@ -143,7 +139,7 @@ Keeps repository labels in sync.
 {% if type == 'cursor-plugin' %}
 ### New skill
 
-1. Create `skills/<name>/SKILL.md` with YAML frontmatter (title, description, globs)
+1. Create `skills/<name>/SKILL.md` with YAML frontmatter (`name`, `description`, `standards-version`) and a `## Trigger` section
 2. Add the path to `plugin.json` under `"skills"`
 3. Update counts in README.md
 4. Use `feat:` commit prefix

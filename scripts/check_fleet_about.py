@@ -21,18 +21,30 @@ import sys
 from pathlib import Path
 from typing import Any, Callable
 
+try:
+    from scripts.validate_registry import COUNTED_STATUSES
+except ImportError:  # run as python scripts/check_fleet_about.py
+    from validate_registry import COUNTED_STATUSES  # type: ignore
+
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
 Fetcher = Callable[[str], "dict[str, Any] | None"]
 
 
 def fetch_repo(repo: str) -> "dict[str, Any] | None":
-    result = subprocess.run(
-        ["gh", "repo", "view", repo, "--json", "description,homepageUrl,repositoryTopics"],
-        capture_output=True,
-        text=True,
-        timeout=60,
-    )
+    """Live About fields for ``repo``, or None when they cannot be read. A
+    timeout or a missing ``gh`` counts as unreadable for that repo instead of
+    aborting the whole report."""
+    try:
+        result = subprocess.run(
+            ["gh", "repo", "view", repo, "--json", "description,homepageUrl,repositoryTopics"],
+            capture_output=True,
+            text=True,
+            timeout=60,
+        )
+    except (subprocess.TimeoutExpired, OSError) as exc:
+        print(f"warning: gh repo view failed for {repo}: {exc}", file=sys.stderr)
+        return None
     if result.returncode != 0:
         return None
     data = json.loads(result.stdout or "{}")
@@ -100,7 +112,7 @@ def check(
 ) -> dict[str, list[str]]:
     report = {}
     for entry in entries:
-        if entry.get("status") in ("archived",):
+        if entry.get("status", "active") not in COUNTED_STATUSES:
             continue
         diffs = compare(entry, fetch(entry["repo"]), wording=wording)
         if diffs:

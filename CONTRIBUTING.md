@@ -10,10 +10,12 @@ Thank you for your interest in contributing. This guide covers everything you ne
    git clone https://github.com/YOUR_USERNAME/Developer-Tools-Directory.git
    cd Developer-Tools-Directory
    ```
-3. Install dependencies:
+3. Install dependencies and run the tests:
    ```bash
-   pip install -r requirements.txt
+   pip install -r requirements.txt -r requirements-test.txt
+   python -m pytest
    ```
+   CI runs the same suite on Python 3.11, 3.12 and 3.13.
 4. Create a feature branch:
    ```bash
    git checkout -b feat/your-feature-name
@@ -38,6 +40,17 @@ Developer-Tools-Directory/
 ```
 
 ## How to Add a New Tool to the Registry
+
+For a repo that already exists, let the helper build the entry from the repo itself (type, skill/rule/MCP-tool counts, description, homepage, topics, language, license):
+
+```bash
+python scripts/register_tool.py --repo TMHSDigital/Your-Tool-Repo --category developer-tooling   # print the entry
+python scripts/register_tool.py --repo TMHSDigital/Your-Tool-Repo --category developer-tooling --write
+```
+
+It shallow-clones the repo (or reads `--local PATH`) and reads GitHub metadata with `gh`. Without `--write` it only prints the entry, already checked by the validator. `--write` appends it, refuses a duplicate, and runs the sync (steps 1 and 2 below). Every field has an override flag (`--name`, `--description`, `--status`, `--topics`, `--license`, ...); run it with `--help`. New entries default to `experimental` status.
+
+To write the entry by hand instead:
 
 1. Open `registry.json` and add a new entry at the end of the array:
 
@@ -81,25 +94,48 @@ For a full end-to-end walkthrough including scaffolding the tool repo, see [`doc
 
 ### Required fields
 
+`scripts/validate_registry.py` is the authority (CI runs it as `Validate registry.json`); this table summarizes it.
+
+The same rules are published as a JSON Schema, [`registry.schema.json`](registry.schema.json), also served at `https://tmhsdigital.github.io/Developer-Tools-Directory/registry.schema.json`. It is generated from the validator by `python scripts/sync_from_registry.py` (never edit it by hand; the sync check fails when it is stale). A top-level array cannot carry `$schema`, so map it in your editor to get completion and errors while you type. In VS Code or Cursor, add to `.vscode/settings.json`:
+
+```json
+{
+  "json.schemas": [
+    { "fileMatch": ["/registry.json"], "url": "./registry.schema.json" }
+  ]
+}
+```
+
+The schema cannot express the cross-entry checks (unique `slug` and `repo`); CI still runs the validator for those.
+
 | Field | Type | Constraints |
 |-------|------|-------------|
 | `name` | string | Display name |
-| `repo` | string | `Owner/RepoName` format |
-| `slug` | string | Kebab-case, matches repo name |
+| `repo` | string | `Owner/RepoName` (exactly one `/`; unique, case-insensitive) |
+| `slug` | string | Kebab-case, matches repo name, unique |
 | `description` | string | One line, no em dashes |
 | `type` | string | `cursor-plugin` or `mcp-server` |
-| `homepage` | string | URL or empty string |
+| `homepage` | string | https URL; required unless `pagesType` is `none` |
 | `skills` | int | >= 0 |
 | `rules` | int | >= 0 |
 | `mcpTools` | int | >= 0 |
-| `extras` | object | Optional counts (snippets, templates, etc.) |
+| `extras` | object | Extra counts (snippets, templates, etc.); `{}` if none |
 | `topics` | string[] | Discovery tags |
-| `status` | string | `active`, `beta`, or `deprecated` |
-| `version` | string | Semver |
+| `status` | string | `experimental`, `beta`, `active`, `maintenance`, `deprecated`, or `archived` (see [`standards/lifecycle.md`](standards/lifecycle.md)); new tools start at `experimental` |
 | `language` | string | Primary language |
-| `license` | string | SPDX identifier |
+| `license` | string | `CC-BY-NC-ND-4.0`, `CC-BY-NC-ND-4.0 AND MIT`, `MIT`, or `Apache-2.0` |
 | `pagesType` | string | `static`, `mkdocs`, or `none` |
 | `hasCI` | bool | Whether repo has CI workflows |
+
+Optional fields:
+
+| Field | Type | Constraints |
+|-------|------|-------------|
+| `category` | string | Catalog filter chip; one of the `CATEGORIES` keys in `scripts/validate_registry.py` (default `developer-tooling`) |
+| `npm` | string | Package name in the `@tmhs/` scope. Required for `mcp-server` entries, except `experimental` ones and the `deployed-service` archetype |
+| `archetype` | string | `deployed-service`: an mcp-server with no npm package; must omit `npm` |
+
+There is intentionally no per-tool `version` field; do not add one.
 
 ## How to Write a New Standard
 
@@ -115,9 +151,10 @@ For a full end-to-end walkthrough including scaffolding the tool repo, see [`doc
    - Include concrete examples and code blocks
    - Write for public readership - no internal references
 
-3. Add the standard to two index locations:
+3. Add the standard to two index locations, then regenerate the catalog (the site's standards grid is generated, and the `Registry sync check` fails otherwise):
    - `standards/README.md` - add a row to the table
    - `README.md` - add a row to the Standards table
+   - run `python scripts/sync_from_registry.py`
 
 4. If the standard affects scaffold output, update the corresponding `.j2` template in `scaffold/templates/`.
 
@@ -128,8 +165,15 @@ For a full end-to-end walkthrough including scaffolding the tool repo, see [`doc
 Tool repos carry a `standards-version` signal in their agent files
 (`AGENTS.md`, `CLAUDE.md`, `skills/*/SKILL.md`, `rules/*.mdc`). The
 drift checker (`scripts/drift_check/`) verifies these against the
-meta-repo `VERSION` and surfaces other ecosystem-policy mismatches
-(broken standards links, required references, stale aggregate counts).
+meta-repo `STANDARDS_VERSION` (not `VERSION`) and surfaces other
+ecosystem-policy mismatches (broken standards links, required references,
+required workflows, stale aggregate counts).
+
+Bump `STANDARDS_VERSION` only when what tool repos must contain changes:
+MINOR when tool repos need to re-align (new required elements, changed
+frontmatter, new findings), PATCH for clarifications. Scaffold, registry
+and docs changes that do not change the standards surface leave it alone.
+See [`standards/versioning.md`](standards/versioning.md).
 
 The checker runs automatically: on push to `main` (when checker code
 or standards change), weekly on schedule, and on demand via
@@ -142,6 +186,22 @@ For local runs:
 ```bash
 python scripts/drift_check/cli.py --local /path/to/tool-repo
 ```
+
+To see which repos still carry an older copy of a scaffold workflow (for example while rolling a template fix out to the fleet), add the opt-in workflow-content check. It compares each workflow with what the scaffold renders today, ignoring comments and version pins, and reports `info` findings only, so it never fails CI:
+
+```bash
+python scripts/drift_check/cli.py --local /path/to/tool-repo --workflow-content --verbose
+```
+
+It needs Jinja2 (`pip install -r requirements.txt`) to render the scaffold.
+
+To find scaffold TODO placeholders a repo still ships (`description: TODO - describe this skill` and the like), add the opt-in placeholders check. It matches only the exact text the scaffold writes, so your own TODO notes are not flagged. A placeholder `description` is a warning, because agents read it to decide when to load a skill or rule; placeholder body text is `info`:
+
+```bash
+python scripts/drift_check/cli.py --local /path/to/tool-repo --placeholders --verbose
+```
+
+It is off by default because a freshly scaffolded repo carries these placeholders until you fill them in.
 
 ## How to Update the Scaffold
 
@@ -192,6 +252,10 @@ Templates use Jinja2. Available context variables:
 | `author_email` | string | Author email |
 | `repo_owner` | string | GitHub org (TMHSDigital) |
 | `repo_name` | string | Repository name (same as slug) |
+| `standards_version` | string | Current `STANDARDS_VERSION`, stamped into generated signals |
+| `meta_major`, `meta_minor`, `meta_patch`, `meta_version` | int / string | Meta-repo `VERSION` parts, used to derive action pins |
+| `year` | int | Current year (license headers) |
+| `deployed_service` | bool | mcp-server deployed-service archetype |
 
 ## How to Update the Catalog Site
 
@@ -227,13 +291,20 @@ Open the generated `index.html` in a browser to verify. Repeat for at least one 
 
 ### Rebuilding all tool repos after a template change
 
-After modifying `template.html.j2` or `build_site.py`, rebuild each affected tool repo locally:
+After modifying `template.html.j2` or `build_site.py`, rebuild every tool repo that uses the site template (every registry entry with `pagesType: static` except the ones that build their own site) locally to check them:
 
 ```bash
-for repo in Docker-Developer-Tools Home-Lab-Developer-Tools Steam-Cursor-Plugin Monday-Cursor-Plugin; do
-  python site-template/build_site.py --repo-root "$TOOLS_ROOT/$repo" --out "$TOOLS_ROOT/$repo/docs"
+python - <<'PY' | while read -r repo; do
+import json
+for t in json.load(open("registry.json")):
+    if t.get("pagesType") == "static":
+        print(t["repo"].split("/")[1])
+PY
+  [ -d "$TOOLS_ROOT/$repo" ] && python site-template/build_site.py --repo-root "$TOOLS_ROOT/$repo" --out "/tmp/site-check/$repo"
 done
 ```
+
+Older tool repos check the template out from `main` at deploy time, so a merged template change reaches their live sites on their next deploy.
 
 Where `$TOOLS_ROOT` is the parent directory containing your checkouts of each tool repo. Then commit the updated `docs/index.html` in each repo.
 
@@ -289,7 +360,7 @@ Rules:
 
 On merge to `main`, `release.yml` compares `VERSION` against the latest tag. If `VERSION` is ahead, it creates tag `v<VERSION>` and a GitHub Release. If they match, the workflow no-ops. If `VERSION` is lower, the workflow fails and refuses to downgrade.
 
-This model applies to the meta-repo only. Tool repos in the ecosystem use the conventional-commit auto-bump model documented in [`standards/versioning.md`](standards/versioning.md).
+Tool repos use the same bump-in-the-PR idea with the version in their manifest (`plugin.json` or `package.json`) instead of a `VERSION` file; see [`standards/versioning.md`](standards/versioning.md).
 
 ### Review checklist
 
@@ -310,13 +381,13 @@ Before submitting a PR, verify:
 All PRs must pass these 8 required status checks (enforced by the `main protection` ruleset, not just advisory):
 
 - `Validate registry.json` - JSON schema and required fields
-- `Validate docs site` - `docs/index.html` exists
+- `Validate docs site` - `scripts/check_docs_site.py`: the catalog page parses, has its required elements and valid embedded JSON, renders one card per shown tool, loads nothing from another origin, and its inline scripts pass `node --check`
 - `Validate scaffold` - Python syntax and scaffold dry-run
 - `Registry sync check` - `scripts/sync_from_registry.py --check` exits 0
 - `Public-repo safety scan` - no leaked emails, drive paths, unsafe DOM sinks, or committed secrets
 - `feat/fix commits require VERSION bump` - enforces the rule in the Versioning section, checking the PR title (the squash commit subject) as well as each commit
 - `CodeQL` - security scan on Python code
-- `Run drift_check tests` - the full pytest suite under `tests/`
+- `Run drift_check tests` - `ruff check` and the full pytest suite under `tests/` on Python 3.11 to 3.13
 
 `release.yml`'s `Check VERSION vs latest tag` runs on every push to `main` and will fail the release if `VERSION` is behind the latest tag. It is a post-merge guard, not a PR gate, so it is not in the required-contexts list.
 

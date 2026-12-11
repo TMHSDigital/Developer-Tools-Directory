@@ -20,7 +20,7 @@ from scaffold.generator import ScaffoldError, generate_repo  # noqa: E402
 REPO_ROOT = Path(__file__).resolve().parent.parent
 TEMPLATES = REPO_ROOT / "scaffold" / "templates"
 
-HOSTILE_DESC = 'Tools for "Foo" & <bar> engines, C:\\path\\to and {braces}'
+HOSTILE_DESC = 'Tools for "Foo" & <bar> engines, C:\\path\\to and {braces}'  # path-scan: allow (hostile input)
 
 
 def _gen(tmp_path: Path, **kw) -> Path:
@@ -142,6 +142,28 @@ def test_template_action_pins_match_the_single_pin_table():
     assert not mismatches, mismatches
 
 
+def test_pin_table_matches_the_meta_repos_own_workflows():
+    """#167: Dependabot bumps the meta-repo's workflows and composite actions
+    but cannot see the .j2 templates. Every actions/<x> the meta-repo uses
+    that the scaffold also pins must be on the same major, so a Dependabot
+    major bump fails here until ACTION_PINS moves with it."""
+    uses = re.compile(r"uses:\s*(actions/[A-Za-z0-9_.-]+)@(v\d+)\b")
+    meta = REPO_ROOT / ".github"
+    files = sorted(meta.glob("workflows/*.yml")) + sorted(meta.glob("actions/*/action.yml"))
+    seen = 0
+    mismatches = []
+    for path in files:
+        for action, ver in uses.findall(path.read_text(encoding="utf-8")):
+            pinned = generator.ACTION_PINS.get(action)
+            if pinned is None:
+                continue  # not something the scaffold emits
+            seen += 1
+            if ver != pinned:
+                mismatches.append(f"{path.relative_to(REPO_ROOT)}: {action}@{ver}, ACTION_PINS has {pinned}")
+    assert seen, "expected the meta-repo to use some actions the scaffold pins"
+    assert not mismatches, mismatches
+
+
 def test_rendered_workflows_use_pinned_majors(tmp_path: Path):
     repo = _gen(tmp_path, name="Pin Check", repo_type="mcp-server")
     for wf in (repo / ".github" / "workflows").glob("*.yml"):
@@ -160,3 +182,27 @@ def test_registry_entry_has_a_valid_category():
         skill_count=0, rule_count=0, license_key="cc-by-nc-nd-4.0",
     )
     assert entry["category"] in CATEGORIES
+
+
+def test_generated_skills_follow_the_skills_standard(tmp_path: Path):
+    """#178: standards/skills.md is the single SKILL.md definition: name,
+    description and standards-version in frontmatter, triggers in a
+    ## Trigger body section that the docs-site build renders."""
+    import sys as _sys
+
+    _sys.path.insert(0, str(REPO_ROOT / "site-template"))
+    import build_site  # noqa: E402
+
+    repo = _gen(tmp_path, name="Skill Check", skills=2)
+    skills = sorted((repo / "skills").glob("*/SKILL.md"))
+    assert len(skills) == 2
+    for skill in skills:
+        meta, body = build_site.parse_frontmatter(skill.read_text(encoding="utf-8"))
+        assert {"name", "description", "standards-version"} <= set(meta), meta
+        assert meta["name"] == skill.parent.name
+        assert "triggers" not in meta and "globs" not in meta
+        assert "## Trigger" in body
+    parsed = build_site.parse_skills(repo)
+    assert all(s.get("triggers") for s in parsed), parsed
+    standard = (REPO_ROOT / "standards" / "skills.md").read_text(encoding="utf-8")
+    assert "| `standards-version` | string |" in standard and "## Trigger" in standard

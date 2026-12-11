@@ -13,7 +13,7 @@ is the dedicated fine-grained PAT that fills that gap.
 | ------- | --------------------------- | ------------------------------------- |
 | `self`  | `GITHUB_TOKEN` (default)    | check the calling repo's checkout     |
 | `all`   | `DRIFT_CHECK_TOKEN`         | sparse-checkout every registry entry  |
-| sticky  | `DRIFT_CHECK_TOKEN`         | open / edit / close issues on meta-repo |
+| sticky  | `GITHUB_TOKEN` (`issues-token`) | open / edit / close the drift issue on the meta-repo |
 
 The composite action accepts the token as the `github-token` input. The
 meta-repo workflow falls back to `GITHUB_TOKEN` if `DRIFT_CHECK_TOKEN` is
@@ -28,20 +28,19 @@ github-token: ${{ secrets.DRIFT_CHECK_TOKEN || secrets.GITHUB_TOKEN }}
 Create a **fine-grained** PAT (not classic) at
 <https://github.com/settings/personal-access-tokens>.
 
-**Resource owner:** `TMHSDigital` (the org that owns all 9 tool repos)
+**Resource owner:** `TMHSDigital`
 
-**Repository access:** select all 9 active registry repos:
+**Repository access:** the meta-repo plus every live registry repo. `--all`
+checks every entry whose status is not `deprecated` or `archived` (17 repos
+at the time of writing). Print the current list instead of copying it from
+here, since it grows with the registry:
 
-- `TMHSDigital/Developer-Tools-Directory` (the meta-repo itself)
-- `TMHSDigital/CFX-Developer-Tools`
-- `TMHSDigital/Unity-Developer-Tools`
-- `TMHSDigital/Docker-Developer-Tools`
-- `TMHSDigital/Home-Lab-Developer-Tools`
-- `TMHSDigital/Mobile-App-Developer-Tools`
-- `TMHSDigital/Plaid-Developer-Tools`
-- `TMHSDigital/Monday-Cursor-Plugin`
-- `TMHSDigital/Steam-Cursor-Plugin`
-- `TMHSDigital/steam-mcp`
+```bash
+python -c "import json; print('TMHSDigital/Developer-Tools-Directory'); [print(t['repo']) for t in json.load(open('registry.json')) if t['status'] not in ('deprecated', 'archived')]"
+```
+
+If the token is scoped to selected repositories, add each new registry
+entry to it when the tool is registered.
 
 **Repository permissions:**
 
@@ -86,8 +85,12 @@ gh workflow run drift-check.yml `
 gh run watch
 ```
 
-The run completes and writes a step summary even if drift is present
-(exit code 1 is the "drift found" signal, not a failure).
+The run writes a step summary in every case. When drift is found the
+checker exits 1 and the job fails by design (the action's "Propagate
+checker exit code" step), so a red run with findings in the summary means
+the token works and there is drift to fix. A run where every repo shows
+`remote snapshot failed ... could not read Username` means the token is
+the problem.
 
 ## Fallback behavior
 
@@ -97,8 +100,17 @@ If `DRIFT_CHECK_TOKEN` is unset, the workflow falls back to
 | Operation          | Without `DRIFT_CHECK_TOKEN`   |
 | ------------------ | ----------------------------- |
 | `mode=self`        | works (meta-repo only)        |
-| `mode=all`         | fails (cannot read tool repos) |
+| `mode=all`         | works for public repos; fails for private ones |
 | sticky issue       | works (issues on meta-repo)   |
+
+Any valid token can clone a public repo, so while every registry repo is
+public the `GITHUB_TOKEN` fallback is enough for `mode=all`; the PAT is
+only required once a private repo joins the registry.
+
+An **expired or revoked** `DRIFT_CHECK_TOKEN` is worse than none: it still
+takes precedence over the fallback, and every clone fails with `could not
+read Username for 'https://github.com'`. Rotate it, or delete the secret
+to use the fallback.
 
 Tool-repo workflows that consume the composite action via `mode=self`
 do NOT need `DRIFT_CHECK_TOKEN`; their own `GITHUB_TOKEN` is enough.
@@ -114,5 +126,5 @@ When the PAT nears expiration:
    <https://github.com/settings/personal-access-tokens>.
 
 If the old token is revoked before the new one is uploaded, the next
-scheduled run fails fast on the first sparse-checkout. Sticky-issue
-state is unaffected.
+scheduled run reports every repo as a failed snapshot and exits 2 without
+touching the sticky issue.

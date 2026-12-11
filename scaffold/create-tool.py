@@ -21,6 +21,7 @@ from pathlib import Path
 try:
     from generator import (
         LICENSE_FILES,
+        REGISTRATION_STATUSES,
         ScaffoldError,
         generate_repo,
     )
@@ -28,6 +29,7 @@ except ImportError:  # pragma: no cover - package-context fallback
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     from generator import (  # type: ignore
         LICENSE_FILES,
+        REGISTRATION_STATUSES,
         ScaffoldError,
         generate_repo,
     )
@@ -105,6 +107,25 @@ Examples:
         help="Author email for plugin.json (default: GitHub no-reply placeholder)",
     )
     parser.add_argument(
+        "--status",
+        choices=REGISTRATION_STATUSES,
+        default="experimental",
+        help=(
+            "lifecycle status for the catalog entry (default: experimental; "
+            "beta needs a release tag and a docs site, see standards/lifecycle.md)"
+        ),
+    )
+    parser.add_argument(
+        "--category",
+        default=None,
+        help="catalog filter category (one of CATEGORIES in scripts/validate_registry.py; default: developer-tooling)",
+    )
+    parser.add_argument(
+        "--topics",
+        default=None,
+        help="comma-separated topics for the catalog entry (default: <type>,developer-tools)",
+    )
+    parser.add_argument(
         "--no-register",
         action="store_true",
         help=(
@@ -142,6 +163,9 @@ def main() -> int:
             register=not args.no_register,
             registry_root=Path(args.registry_root) if args.registry_root else None,
             deployed_service=args.deployed_service,
+            status=args.status,
+            category=args.category,
+            topics=[t.strip() for t in args.topics.split(",") if t.strip()] if args.topics else None,
         )
     except ScaffoldError as exc:
         print(f"Error: {exc}", file=sys.stderr)

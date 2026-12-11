@@ -40,6 +40,10 @@ The `site.json` file in each tool repo root controls branding, content, and layo
 
 | Field | Type | Required | Default | Description |
 |-------|------|----------|---------|-------------|
+| `title` | string | no | from the manifest (`plugin.json` `displayName`, or the humanized `package.json` name) | Site title and hero heading |
+| `displayName` | string | no | - | Alternative to `title` |
+| `description` | string | no | the manifest's description | Hero description and meta description |
+| `logo` | string | no | - | Path to the hero logo (relative to docs/) |
 | `accent` | string | no | `#7c3aed` | Primary accent color (hex) |
 | `accentLight` | string | no | `#a78bfa` | Lighter accent variant for dark backgrounds |
 | `heroGradientFrom` | string | no | `#0d1117` | Hero section gradient start color |
@@ -232,7 +236,7 @@ jobs:
           path: _template
           sparse-checkout: site-template
 
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
 

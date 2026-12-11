@@ -68,7 +68,7 @@ def test_all_expands_live_repos(capsys, meta_repo: Path):
 
     def fake_remote(repo_slug, **kw):
         seen.append((repo_slug, kw["owner"]))
-        from scripts.drift_check.types import RepoConfig, RepoSnapshot
+        from scripts.drift_check.models import RepoConfig, RepoSnapshot
         return RepoSnapshot(
             slug=repo_slug,
             repo_type="cursor-plugin",
@@ -93,7 +93,7 @@ def test_remote_slug_without_owner_defaults_to_TMHSDigital(meta_repo: Path):
 
     def fake_remote(repo_slug, **kw):
         seen.append((repo_slug, kw["owner"]))
-        from scripts.drift_check.types import RepoConfig, RepoSnapshot
+        from scripts.drift_check.models import RepoConfig, RepoSnapshot
         return RepoSnapshot(
             slug=repo_slug, repo_type="cursor-plugin", files={},
             meta_version=kw["meta_version"], meta_commit=kw["meta_commit"],
@@ -110,7 +110,7 @@ def test_remote_slug_with_owner_parses(meta_repo: Path):
 
     def fake_remote(repo_slug, **kw):
         seen.append((repo_slug, kw["owner"]))
-        from scripts.drift_check.types import RepoConfig, RepoSnapshot
+        from scripts.drift_check.models import RepoConfig, RepoSnapshot
         return RepoSnapshot(
             slug=repo_slug, repo_type="cursor-plugin", files={},
             meta_version=kw["meta_version"], meta_commit=kw["meta_commit"],
@@ -128,7 +128,7 @@ def test_token_env_fallback(meta_repo: Path, monkeypatch):
 
     def fake_remote(repo_slug, **kw):
         seen.append(kw["gh_token"])
-        from scripts.drift_check.types import RepoConfig, RepoSnapshot
+        from scripts.drift_check.models import RepoConfig, RepoSnapshot
         return RepoSnapshot(
             slug=repo_slug, repo_type="cursor-plugin", files={},
             meta_version=kw["meta_version"], meta_commit=kw["meta_commit"],
@@ -223,3 +223,71 @@ def test_update_sticky_issue_propagates_runtime_error(meta_repo: Path):
             *_base(meta_repo),
         ])
     assert rc == 2
+
+
+# ------------- #162: one pass, per-repo failures do not abort --------------
+
+from scripts.drift_check.snapshot import RemoteSnapshotError, build_local_snapshot  # noqa: E402
+
+
+def _fake_remote(failing: set[str]):
+    def build(repo_slug, meta_version, meta_commit, config, gh_token, **kw):
+        if repo_slug in failing:
+            raise RemoteSnapshotError(f"git clone failed for {repo_slug} (rc=128)")
+        return build_local_snapshot(
+            FIXTURES / "clean_repo", meta_version, meta_commit, config, slug=repo_slug,
+            meta_standards=kw.get("meta_standards"), meta_required_refs=kw.get("meta_required_refs"),
+        )
+    return build
+
+
+def test_one_failing_repo_is_reported_and_the_others_still_run(capsys, meta_repo: Path):
+    with patch("scripts.drift_check.cli.build_remote_snapshot", side_effect=_fake_remote({"Beta"})):
+        rc = cli.main(["--all", "--gh-token", "x", "--format", "json", *_base(meta_repo)])
+    report = json.loads(capsys.readouterr().out)
+    by_slug = {r["slug"]: r for r in report["repos"]}
+    assert set(by_slug) == {"Alpha", "Beta", "Fresh"}, "live repos all listed"
+    [failure] = by_slug["Beta"]["findings"]
+    assert failure["check"] == "snapshot" and failure["severity"] == "error"
+    assert "remote snapshot failed" in failure["message"]
+    assert by_slug["Alpha"]["findings"] == [] and by_slug["Fresh"]["findings"] == []
+    assert rc == 1, "a failed repo is drift to report, not a tool error"
+
+
+def test_every_repo_failing_is_a_tool_error(capsys, meta_repo: Path):
+    with patch("scripts.drift_check.cli.build_remote_snapshot",
+               side_effect=_fake_remote({"Alpha", "Beta", "Fresh"})):
+        rc = cli.main(["--all", "--gh-token", "x", *_base(meta_repo)])
+    assert rc == 2
+    assert "every remote snapshot failed" in capsys.readouterr().err
+
+
+def test_json_output_comes_from_the_same_run(tmp_path, capsys, meta_repo: Path):
+    out = tmp_path / "findings.json"
+    calls = []
+
+    def build(*a, **kw):
+        calls.append(kw.get("repo_slug", a[0] if a else None))
+        return _fake_remote({"Beta"})(*a, **kw)
+
+    with patch("scripts.drift_check.cli.build_remote_snapshot", side_effect=build):
+        rc = cli.main(["--all", "--gh-token", "x", "--format", "markdown",
+                       "--json-output", str(out), *_base(meta_repo)])
+    assert len(calls) == 3, "each repo is snapshotted once"
+    data = json.loads(out.read_text(encoding="utf-8"))
+    assert data["summary"]["errors"] == 1
+    assert "# Drift report" in capsys.readouterr().out
+    assert rc == 1
+
+
+def test_sticky_best_effort_keeps_the_drift_exit_code(capsys, meta_repo: Path):
+    def fail(*a, **kw):
+        raise RuntimeError("gh failed")
+
+    with patch("scripts.drift_check.cli.issue.upsert_sticky_issue", side_effect=fail):
+        rc = cli.main(["--local", str(FIXTURES / "clean_repo"), "--update-sticky-issue",
+                       "--sticky-best-effort", "--gh-token", "x", *_base(meta_repo)])
+    captured = capsys.readouterr()
+    assert rc == 0
+    assert "Sticky issue: failed" in captured.out
+    assert "warning: sticky-issue upsert failed" in captured.err
