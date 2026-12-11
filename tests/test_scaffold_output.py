@@ -142,6 +142,28 @@ def test_template_action_pins_match_the_single_pin_table():
     assert not mismatches, mismatches
 
 
+def test_pin_table_matches_the_meta_repos_own_workflows():
+    """#167: Dependabot bumps the meta-repo's workflows and composite actions
+    but cannot see the .j2 templates. Every actions/<x> the meta-repo uses
+    that the scaffold also pins must be on the same major, so a Dependabot
+    major bump fails here until ACTION_PINS moves with it."""
+    uses = re.compile(r"uses:\s*(actions/[A-Za-z0-9_.-]+)@(v\d+)\b")
+    meta = REPO_ROOT / ".github"
+    files = sorted(meta.glob("workflows/*.yml")) + sorted(meta.glob("actions/*/action.yml"))
+    seen = 0
+    mismatches = []
+    for path in files:
+        for action, ver in uses.findall(path.read_text(encoding="utf-8")):
+            pinned = generator.ACTION_PINS.get(action)
+            if pinned is None:
+                continue  # not something the scaffold emits
+            seen += 1
+            if ver != pinned:
+                mismatches.append(f"{path.relative_to(REPO_ROOT)}: {action}@{ver}, ACTION_PINS has {pinned}")
+    assert seen, "expected the meta-repo to use some actions the scaffold pins"
+    assert not mismatches, mismatches
+
+
 def test_rendered_workflows_use_pinned_majors(tmp_path: Path):
     repo = _gen(tmp_path, name="Pin Check", repo_type="mcp-server")
     for wf in (repo / ".github" / "workflows").glob("*.yml"):
