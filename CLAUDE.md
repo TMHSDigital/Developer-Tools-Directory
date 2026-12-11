@@ -16,6 +16,7 @@ Developer Tools Directory is a **meta-repository** that catalogs, standardizes, 
 ```
 Developer-Tools-Directory/
   VERSION                    # Meta-repo release version (release.yml tags v<VERSION>)
+  CHANGELOG.md               # Unreleased and future meta-repo changes (older: GitHub Releases)
   STANDARDS_VERSION          # Version of the standards tool repos declare (standards-version markers)
   registry.json              # Source of truth for all tool repos
   registry.schema.json       # JSON Schema for registry.json (generated from validate_registry.py)

@@ -23,7 +23,7 @@ merge to main
   -> otherwise: nothing to release
 ```
 
-A PR that does not bump the version merges without a release, so docs-only and chore-only changes never cut one. For mcp-server repos, `npm version <patch|minor|major> --no-git-tag-version` bumps `package.json` and keeps the lockfile in sync; library servers then publish from the release (see [mcp-server.md](mcp-server.md)).
+A PR that does not bump the version merges without a release, so docs-only and chore-only changes never cut one. A `feat:` or `fix:` that lands under an already-released version (for example, two PRs made the same bump) fails `release.yml` with the list of unreleased commits; bump the version in a follow-up PR. Add `[skip version]` to a commit's subject or body to opt a workflow-only change out. For mcp-server repos, `npm version <patch|minor|major> --no-git-tag-version` bumps `package.json` and keeps the lockfile in sync; library servers then publish from the release (see [mcp-server.md](mcp-server.md)).
 
 ## Bump Rules
 
