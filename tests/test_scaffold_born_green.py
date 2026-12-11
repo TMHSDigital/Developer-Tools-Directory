@@ -106,26 +106,6 @@ _CASES: dict[str, dict] = {
     },
 }
 
-# Registry schema mirrored from validate.yml's registry check, used by the
-# registration round-trip test to assert a generated entry is schema-valid.
-_REQUIRED_FIELDS = {
-    "name": str,
-    "repo": str,
-    "slug": str,
-    "description": str,
-    "type": str,
-    "homepage": str,
-    "skills": int,
-    "rules": int,
-    "mcpTools": int,
-    "extras": dict,
-    "topics": list,
-    "status": str,
-    "language": str,
-    "license": str,
-    "pagesType": str,
-    "hasCI": bool,
-}
 
 
 def _standards_version() -> str:
@@ -452,11 +432,11 @@ def test_registration_round_trips(tmp_path, label):
     assert len(matches) == 1, f"{slug} not registered exactly once"
     entry = matches[0]
 
-    for field, typ in _REQUIRED_FIELDS.items():
-        assert field in entry, f"registry entry missing required field {field!r}"
-        assert isinstance(entry[field], typ), (
-            f"field {field!r} is {type(entry[field]).__name__}, expected {typ.__name__}"
-        )
+    # #156: the real validator, not a hand-copied schema.
+    from scripts.validate_registry import validate  # noqa: E402
+
+    assert validate(entries) == [], validate(entries)
+    assert entry["status"] == "experimental", "a fresh, unreleased repo is experimental"
     assert "version" not in entry, "registry entry must not carry a version field"
     assert entry["type"] == case["detect"], (
         f"registered type {entry['type']!r} != detected {case['detect']!r}"

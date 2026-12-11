@@ -340,6 +340,22 @@ def _resolve_repo_type(output_dir: Path, intended: str) -> str:
     return detected
 
 
+# Statuses a freshly generated repo may be registered with. A new repo is
+# unreleased (experimental); beta needs a release tag and a deployed docs
+# site, and lifecycle.md forbids skipping straight to active.
+REGISTRATION_STATUSES = ("experimental", "beta")
+
+
+def _validator():
+    """The registry validator from scripts/validate_registry.py (one source
+    of truth for categories, scope and schema)."""
+    if str(META_ROOT) not in sys.path:
+        sys.path.insert(0, str(META_ROOT))
+    from scripts import validate_registry  # type: ignore
+
+    return validate_registry
+
+
 def build_registry_entry(
     *,
     name: str,
@@ -350,6 +366,9 @@ def build_registry_entry(
     rule_count: int,
     license_key: str,
     deployed_service: bool = False,
+    status: str = "experimental",
+    category: Optional[str] = None,
+    topics: Optional[list[str]] = None,
 ) -> dict[str, Any]:
     """Build a schema-valid registry.json entry for a generated repo.
 
@@ -364,16 +383,16 @@ def build_registry_entry(
         "slug": slug,
         "description": description,
         "type": repo_type,
-        # Catalog filter chip; adjust in registry.json to a better fit
-        # (allowed values: CATEGORIES in scripts/validate_registry.py).
-        "category": "developer-tooling",
+        # Catalog filter chip (allowed values: CATEGORIES in
+        # scripts/validate_registry.py); pass --category for a better fit.
+        "category": category or _validator().DEFAULT_CATEGORY,
         "homepage": homepage,
         "skills": skill_count,
         "rules": rule_count,
         "mcpTools": 0,
         "extras": {},
-        "topics": [repo_type, "developer-tools"],
-        "status": "active",
+        "topics": list(topics) if topics else [repo_type, "developer-tools"],
+        "status": status,
         "language": "TypeScript" if repo_type == "mcp-server" else "Python",
         "license": SPDX[license_key],
         "pagesType": "static",
@@ -383,7 +402,7 @@ def build_registry_entry(
         if deployed_service:
             entry["archetype"] = "deployed-service"
         else:
-            entry["npm"] = f"@tmhs/{slug}"
+            entry["npm"] = f"{_validator().NPM_SCOPE}{slug}"
     return entry
 
 
@@ -394,7 +413,8 @@ def _check_not_registered(entries: list, slug: str, repo: str) -> None:
                 f"registry already contains slug {slug!r}; refusing to "
                 f"duplicate. Use --no-register or remove the existing entry."
             )
-        if existing.get("repo") == repo:
+        # GitHub repo names are case-insensitive, and so is the validator.
+        if str(existing.get("repo", "")).lower() == repo.lower():
             raise ScaffoldError(
                 f"registry already contains repo {repo!r}; refusing to "
                 f"duplicate."
@@ -465,6 +485,16 @@ def register_in_registry(
 
     _check_not_registered(entries, entry["slug"], entry["repo"])
 
+    # Validate the whole registry as it would be written, before writing, so
+    # registration can never produce a registry that fails the required
+    # "Validate registry.json" check.
+    errors = _validator().validate(entries + [entry])
+    if errors:
+        raise ScaffoldError(
+            "refusing to register; registry.json would fail validation:\n  "
+            + "\n  ".join(errors)
+        )
+
     entries.append(entry)
     registry_path.write_text(
         json.dumps(entries, indent=2, ensure_ascii=False) + "\n",
@@ -501,6 +531,9 @@ def generate_repo(
     registry_root: Optional[Path] = None,
     verbose: bool = True,
     deployed_service: bool = False,
+    status: str = "experimental",
+    category: Optional[str] = None,
+    topics: Optional[list[str]] = None,
 ) -> Path:
     """Render a complete, standards-compliant repo and (by default) register
     it in the meta catalog. Returns the path to the generated repo.
@@ -515,6 +548,15 @@ def generate_repo(
         raise ScaffoldError("--deployed-service requires --type mcp-server")
     if license_key not in LICENSE_FILES:
         raise ScaffoldError(f"unknown license: {license_key!r}")
+    if status not in REGISTRATION_STATUSES:
+        raise ScaffoldError(
+            f"status must be one of {', '.join(REGISTRATION_STATUSES)} for a new repo "
+            f"(see standards/lifecycle.md); got {status!r}"
+        )
+    if category is not None and category not in _validator().CATEGORIES:
+        raise ScaffoldError(
+            f"category must be one of {', '.join(_validator().CATEGORIES)}; got {category!r}"
+        )
     if mcp_server and repo_type == "mcp-server":
         # An mcp-server repo is already a TypeScript server; adding the
         # Python plugin-style server would mix runtimes (standards/mcp-server.md).
@@ -583,6 +625,9 @@ def generate_repo(
             rule_count=len(rule_names),
             license_key=license_key,
             deployed_service=deployed_service,
+            status=status,
+            category=category,
+            topics=topics,
         )
         register_in_registry(Path(root), entry, run_sync=True, verbose=verbose)
 

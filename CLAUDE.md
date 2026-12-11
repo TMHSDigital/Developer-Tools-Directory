@@ -61,9 +61,9 @@ Pure-stdlib Python script that regenerates README tables and stats, CLAUDE.md ca
 
 ### scaffold/create-tool.py
 
-Thin CLI over `scaffold/generator.py` (`generate_repo`). CLI args: `--name`, `--slug`, `--description`, `--type` (cursor-plugin | mcp-server), `--mcp-server` (cursor-plugin only: adds a Python MCP server), `--deployed-service` (mcp-server archetype without npm), `--skills N`, `--rules N`, `--license`, `--output`, `--author-name`, `--author-email`, `--no-register`, `--registry-root`. Run `python scaffold/create-tool.py --help` for the authoritative list.
+Thin CLI over `scaffold/generator.py` (`generate_repo`). CLI args: `--name`, `--slug`, `--description`, `--type` (cursor-plugin | mcp-server), `--mcp-server` (cursor-plugin only: adds a Python MCP server), `--deployed-service` (mcp-server archetype without npm), `--skills N`, `--rules N`, `--license`, `--status` (experimental | beta; default experimental), `--category`, `--topics`, `--output`, `--author-name`, `--author-email`, `--no-register`, `--registry-root`. Run `python scaffold/create-tool.py --help` for the authoritative list.
 
-**Registration is on by default:** without `--no-register`, the scaffold appends the new repo to `registry.json` and regenerates README, CLAUDE.md, and the docs site. Always pass `--no-register` for throwaway or test runs.
+**Registration is on by default:** without `--no-register`, the scaffold validates the new entry with `scripts/validate_registry.py`, appends it to `registry.json` as `experimental`, and regenerates README, CLAUDE.md, and the docs site. Always pass `--no-register` for throwaway or test runs.
 
 Templates in `scaffold/templates/` produce: GitHub Actions workflows, README.md, AGENTS.md, CLAUDE.md, CONTRIBUTING.md, CHANGELOG.md, CODE_OF_CONDUCT.md, SECURITY.md, ROADMAP.md, LICENSE, .cursorrules, .gitignore, .gitattributes, site.json, mcp-tools.json, and dependabot.yml. Cursor plugins also get `.cursor-plugin/plugin.json` (plus an optional Python `mcp-server/`); mcp-servers get `package.json`, a buildable TypeScript skeleton (`src/`, `tsconfig.json`, vitest test), and `docs/index.html`. Generated output must meet [`standards/born-green-contract.md`](standards/born-green-contract.md).
 
