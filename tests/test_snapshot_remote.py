@@ -3,8 +3,8 @@
 Most tests mock ``subprocess.run`` so we never actually clone anything.
 The optional integration test (gated on ``DRIFT_CHECK_INTEGRATION_TOKEN``)
 exercises a real sparse-checkout against CFX-Developer-Tools and verifies
-the snapshot matches what ``build_local_snapshot`` produces against the
-local clone at ``E:\\CFX-Developer-Tools``.
+the snapshot matches what ``build_local_snapshot`` produces against a full
+clone of the same repo made into a temp directory.
 """
 from __future__ import annotations
 
@@ -189,11 +189,18 @@ def test_clone_failure_message_never_contains_token(tmp_path: Path):
     not os.environ.get("DRIFT_CHECK_INTEGRATION_TOKEN"),
     reason="set DRIFT_CHECK_INTEGRATION_TOKEN to run real sparse-checkout test",
 )
-def test_remote_matches_local_for_cfx():
-    """Real sparse-checkout against CFX-Developer-Tools and compare
-    against the local clone at E:\\CFX-Developer-Tools."""
+def test_remote_matches_local_for_cfx(tmp_path):
+    """Real sparse-checkout against CFX-Developer-Tools and compare against
+    a plain clone of the same repo made into tmp_path (no machine-specific
+    checkout is assumed)."""
     from scripts.drift_check.snapshot import build_local_snapshot
     token = os.environ["DRIFT_CHECK_INTEGRATION_TOKEN"]
+    clone = tmp_path / "CFX-Developer-Tools"
+    subprocess.run(
+        ["git", "clone", "--quiet", "--depth", "1",
+         "https://github.com/TMHSDigital/CFX-Developer-Tools.git", str(clone)],
+        check=True, capture_output=True, text=True, timeout=300,
+    )
 
     remote = build_remote_snapshot(
         repo_slug="CFX-Developer-Tools",
@@ -203,7 +210,7 @@ def test_remote_matches_local_for_cfx():
         gh_token=token,
     )
     local = build_local_snapshot(
-        repo_path=Path(r"E:\CFX-Developer-Tools"),
+        repo_path=clone,
         meta_version=META,
         meta_commit="sha",
         config=_cfg(),

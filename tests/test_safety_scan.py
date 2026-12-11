@@ -46,3 +46,29 @@ def test_content_scan_is_pinned_and_verified():
     assert "sha256sum -c" in run
     assert run.index("sha256sum -c") < run.index('"$RUNNER_TEMP/gitleaks" dir'), "verify before running"
     assert "--redact" in run and "--exit-code 1" in run
+
+
+def _path_scan_regexes():
+    run = _safety_steps()["No local filesystem paths"]["run"]
+    patterns = re.findall(r"grep -nE '([^']+)'", run)
+    assert len(patterns) == 2, run
+    return [re.compile(p) for p in patterns], run
+
+
+@pytest.mark.parametrize("line", [
+    'DEFAULT = Path(r"E:\\.Workspace\\phase1")',  # path-scan: allow (test sample)
+    "    --local C:\\Users\\dev\\repo",  # path-scan: allow (test sample)
+    "cwd: /home/alice/project/",  # path-scan: allow (test sample)
+    "see /Users/bob/code/x",  # path-scan: allow (test sample)
+])
+def test_path_scan_catches_local_paths(line):
+    regexes, _ = _path_scan_regexes()
+    assert any(r.search(line) for r in regexes), line
+
+
+def test_path_scan_covers_code_workflows_and_templates():
+    _, run = _path_scan_regexes()
+    for glob in ("'*.md'", "'*.py'", "'*.yml'", "'*.j2'"):
+        assert glob in run
+    assert "git ls-files" in run, "scan tracked files only"
+    assert "path-scan: allow" in run

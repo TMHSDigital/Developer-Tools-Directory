@@ -20,7 +20,7 @@ from scaffold.generator import ScaffoldError, generate_repo  # noqa: E402
 REPO_ROOT = Path(__file__).resolve().parent.parent
 TEMPLATES = REPO_ROOT / "scaffold" / "templates"
 
-HOSTILE_DESC = 'Tools for "Foo" & <bar> engines, C:\\path\\to and {braces}'
+HOSTILE_DESC = 'Tools for "Foo" & <bar> engines, C:\\path\\to and {braces}'  # path-scan: allow (hostile input)
 
 
 def _gen(tmp_path: Path, **kw) -> Path:

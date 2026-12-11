@@ -254,14 +254,17 @@ jobs:
             exit 1
           fi
 
-      - name: No local filesystem paths in docs
+      - name: No local filesystem paths
         run: |
-          if grep -rnE --include='*.md' '(^|[^A-Za-z])[A-Z]:\\' . ; then
-            echo "::error::Windows drive-letter paths leaked in documentation. Replace with generic /path/to/... or \$VAR."
+          # Tracked docs, code, workflows and templates. A line that is a
+          # deliberate test input can opt out with the marker below.
+          mapfile -t files < <(git ls-files -- '*.md' '*.py' '*.yml' '*.yaml' '*.j2' '*.json' '*.html' '.cursorrules')
+          if grep -nE '(^|[^A-Za-z])[A-Z]:\\' "${files[@]}" | grep -v 'path-scan: allow' ; then
+            echo "::error::Windows drive-letter paths leaked. Replace with generic /path/to/... or \$VAR."
             exit 1
           fi
-          if grep -rnE --include='*.md' '/Users/[A-Za-z0-9_-]+/|/home/[A-Za-z0-9_-]+/' . ; then
-            echo "::error::Home directory paths leaked in documentation. Replace with generic paths."
+          if grep -nE '/Users/[A-Za-z0-9_-]+/|/home/[A-Za-z0-9_-]+/' "${files[@]}" | grep -v 'path-scan: allow' ; then
+            echo "::error::Home directory paths leaked. Replace with generic paths."
             exit 1
           fi
 
