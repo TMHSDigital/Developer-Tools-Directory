@@ -54,7 +54,7 @@ class VersionSignalCheck:
                         check=NAME,
                         severity="info",
                         message=(
-                            f"skipped by drift-ignore pragma"
+                            "skipped by drift-ignore pragma"
                             + (f" (reason: {pragma.reason})" if pragma.reason else "")
                         ),
                         suggested_fix=None,

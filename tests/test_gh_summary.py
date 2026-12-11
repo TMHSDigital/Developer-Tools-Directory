@@ -5,7 +5,6 @@ import pytest
 from scripts.drift_check.report import gh_summary
 from scripts.drift_check.semver import parse_version
 from scripts.drift_check.types import (
-    DriftConfig,
     Finding,
     RepoConfig,
     RepoSnapshot,

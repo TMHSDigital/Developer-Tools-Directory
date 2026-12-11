@@ -157,13 +157,13 @@ Open `docs/index.html` in a browser. The script falls back to embedded registry 
 
 `validate.yml` runs on every PR and push to main:
 - Registry JSON syntax and schema validation
-- Docs file existence checks
+- Docs site structure (`scripts/check_docs_site.py`: required elements, embedded JSON, one card per shown tool, no cross-origin resources, `node --check` on the inline scripts)
 - Scaffold Python syntax check
 - Scaffold dry-run test (generates repo, verifies key files exist, scans for leaked business email)
 - `sync-check` job: runs `python scripts/sync_from_registry.py --check` and fails on drift
 - `safety-scan` job: blocks leaked business emails, drive-letter paths, unsafe DOM sinks (`innerHTML`/`eval` in `docs/`), and committed credential files
 - `version-bump-check` job (PR only): requires a `VERSION` bump when the PR title or any commit is `feat:` or `fix:` (the title matters because squash merges use it as the commit subject); opt out with `[skip version]`
-- `test-drift-check` job: runs the full pytest suite (required check `Run drift_check tests`)
+- `test-drift-check` job: runs `ruff check` and the full pytest suite on Python 3.11 to 3.13 (required check `Run drift_check tests`)
 
 ### Release workflow
 

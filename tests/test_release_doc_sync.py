@@ -23,8 +23,6 @@ Coverage targets:
 """
 from __future__ import annotations
 
-import json
-import os
 import re
 import subprocess
 import sys
@@ -37,7 +35,6 @@ yaml = pytest.importorskip("yaml")
 from tests.conftest import REPO_ROOT  # noqa: E402
 
 from scripts.release_doc_sync.sync import (  # noqa: E402
-    SyncResult,
     main,
     sync_changelog,
     sync_claude,

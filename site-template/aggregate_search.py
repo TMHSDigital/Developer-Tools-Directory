@@ -10,6 +10,7 @@ import argparse
 import contextlib
 import json
 import os
+import re
 import shutil
 import stat
 import subprocess
@@ -23,8 +24,6 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 from scripts import sync_from_registry as sync  # noqa: E402  (one search-index builder, #170)
-
-import re
 
 # Fallback extraction for repos that ship no mcp-tools.json manifest: read
 # tool names straight from the server source. Python FastMCP servers use
