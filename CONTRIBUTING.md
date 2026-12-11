@@ -33,7 +33,7 @@ Developer-Tools-Directory/
   site-template/
     build_site.py            # Shared GitHub Pages build for tool repos
     template.html.j2         # HTML template with configurable branding
-    fonts/                   # Self-hosted Inter + JetBrains Mono woff2
+    fonts/                   # Self-hosted Inter + JetBrains Mono woff2 (+ OFL texts)
   docs/                      # GitHub Pages catalog site
   assets/                    # Logo image
   .github/workflows/         # CI/CD automation
@@ -278,7 +278,7 @@ The unified site template (`site-template/`) powers GitHub Pages for all tool re
 |------|---------|
 | `site-template/template.html.j2` | Jinja2 HTML template rendered by each tool repo |
 | `site-template/build_site.py` | Build script that reads repo data and renders the template |
-| `site-template/fonts/` | Self-hosted Inter and JetBrains Mono woff2 files |
+| `site-template/fonts/` | Self-hosted Inter and JetBrains Mono woff2 files and their OFL license texts (keep them together) |
 | `site-template/SETUP-PROMPT.md` | Full schema reference for `site.json`, `mcp-tools.json`, data flow |
 
 ### Testing locally
