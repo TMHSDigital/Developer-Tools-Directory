@@ -4,6 +4,10 @@ Notable changes to the Developer Tools Directory meta-repo. The format follows [
 
 ## [Unreleased]
 
+### Security
+
+- `v*` tags are protected by a repository ruleset ("release tags"): creating, moving or deleting one is blocked except for deploy keys. `release.yml` pushes tags over SSH with the `RELEASE_TAG_KEY` write deploy key, which no other workflow references (#281).
+
 ### Fixed
 
 - Meta `release.yml` fails, listing the commits, when a `feat:` or `fix:` lands under an already-released `VERSION` (two PRs made the same bump), instead of shipping it in no release (#282).

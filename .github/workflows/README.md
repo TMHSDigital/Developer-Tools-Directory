@@ -9,7 +9,7 @@ CI/CD for the Developer Tools Directory meta-repo. See [`standards/ci-cd.md`](..
 | `validate.yml` | PR and push to main | Registry schema, docs site structure, scaffold dry-run, sync-check, safety scan, version-bump-check, ruff and the pytest matrix (required check `Run drift_check tests`) |
 | `sync.yml` | Push to main (registry.json changes), manual | Regenerate derived artifacts and open a PR |
 | `pages.yml` | Push to main (docs/, assets/, registry.json changes) | Deploy catalog site to GitHub Pages |
-| `release.yml` | Every push to main, manual | Release when `VERSION` is ahead of latest tag; no-op if equal; fail if lower |
+| `release.yml` | Every push to main, manual | Release when `VERSION` is ahead of latest tag; no-op if equal (fail if a feat/fix landed after that tag); fail if lower. Pushes tags over SSH with the `RELEASE_TAG_KEY` deploy key, the only bypass of the `release tags` ruleset on `v*` |
 | `drift-check.yml` | Push to main (checker or standards changes), PRs, weekly schedule, manual | Run the fleet drift checker via the composite action and keep the sticky drift report issue current |
 | `fleet-counts.yml` | Weekly schedule, manual | Fail when registry skill/rule/MCP-tool counts drift from the tool repos |
 | `release-drafter.yml` | Push to main | Draft release notes from merged PRs (labels from `label-sync.yml`) |
