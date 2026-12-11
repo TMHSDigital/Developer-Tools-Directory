@@ -69,6 +69,9 @@ _HARDCODED_SKIP_NAMES: frozenset[str] = frozenset({"agents.md", "claude.md"})
 # Interactions``, ``## Example Usage``, etc. all qualify.
 _EXAMPLE_HEADING_RE = re.compile(rb"^##\s+Example\b", re.IGNORECASE)
 _HEADING_RE = re.compile(rb"^(#{1,6})\s+\S")
+# Opening or closing line of a fenced code block (``` or ~~~, up to three
+# spaces of indent, per CommonMark).
+_FENCE_RE = re.compile(rb"^ {0,3}(```|~~~)")
 # DTD#37: lines starting with these dialogue markers are skipped wherever
 # they appear, including outside an example section. Markdown bold form
 # wraps the colon: ``**User:**`` / ``**Assistant:**``. Tolerant of leading
@@ -137,15 +140,21 @@ def _example_dialogue_lines(body: bytes) -> Set[int]:
     """
     skipped: Set[int] = set()
     in_example = False
+    in_fence = False
     for idx, raw in enumerate(body.split(b"\n"), start=1):
         line = raw.rstrip(b"\r")
-        if _EXAMPLE_HEADING_RE.match(line):
-            in_example = True
-            skipped.add(idx)
-            continue
-        heading_match = _HEADING_RE.match(line)
-        if heading_match and len(heading_match.group(1)) <= 2:
-            in_example = False
+        # A ``# comment`` inside a fenced code block is not a heading (#275):
+        # fence lines keep the current section state.
+        if _FENCE_RE.match(line):
+            in_fence = not in_fence
+        elif not in_fence:
+            if _EXAMPLE_HEADING_RE.match(line):
+                in_example = True
+                skipped.add(idx)
+                continue
+            heading_match = _HEADING_RE.match(line)
+            if heading_match and len(heading_match.group(1)) <= 2:
+                in_example = False
         if in_example:
             skipped.add(idx)
         elif _DIALOGUE_LINE_RE.match(line):

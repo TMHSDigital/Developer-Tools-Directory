@@ -214,6 +214,29 @@ def test_example_dialogue_lines_marks_section_and_markers():
     assert 10 in skipped
 
 
+def test_comment_in_code_block_does_not_close_example_section():
+    """#275: a ``# comment`` inside a fenced block is not a heading, so it
+    must not end the skipped ``## Example`` region; a real heading after
+    the block still does."""
+    body = (
+        b"## Example\n"                   # 1
+        b"\n"                              # 2
+        b"```bash\n"                      # 3
+        b"# list everything\n"            # 4
+        b"tool list\n"                    # 5
+        b"```\n"                          # 6
+        b"\n"                              # 7
+        b"**Output:** found 12 rules\n"   # 8
+        b"## Usage\n"                      # 9
+        b"has 3 rules\n"                  # 10
+    )
+    skipped = _example_dialogue_lines(body)
+    assert {1, 2, 3, 4, 5, 6, 7, 8}.issubset(skipped)
+    assert 9 not in skipped and 10 not in skipped
+    reported = [ln for _, _, ln in _iter_counts(body) if ln not in skipped]
+    assert reported == [10]
+
+
 def test_code_block_still_warns(tmp_path: Path):
     """Counts inside fenced code blocks are still flagged - stale narrative
     in examples is still stale information. Uses SKILL.md because AGENTS.md
