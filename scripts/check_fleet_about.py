@@ -27,12 +27,16 @@ Fetcher = Callable[[str], "dict[str, Any] | None"]
 
 
 def fetch_repo(repo: str) -> "dict[str, Any] | None":
-    result = subprocess.run(
-        ["gh", "repo", "view", repo, "--json", "description,homepageUrl,repositoryTopics"],
-        capture_output=True,
-        text=True,
-        timeout=60,
-    )
+    try:
+        result = subprocess.run(
+            ["gh", "repo", "view", repo, "--json", "description,homepageUrl,repositoryTopics"],
+            capture_output=True,
+            text=True,
+            timeout=60,
+        )
+    except (subprocess.TimeoutExpired, OSError) as exc:
+        print(f"warning: could not read repository {repo}: {exc}", file=sys.stderr)
+        return None
     if result.returncode != 0:
         return None
     data = json.loads(result.stdout or "{}")
