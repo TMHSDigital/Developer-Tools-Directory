@@ -235,7 +235,7 @@ Developer-Tools-Directory/
   site-template/           Shared GitHub Pages build system for tool repos
     build_site.py          Reads plugin.json, skills/, rules/, mcp-tools.json -> index.html
     template.html.j2       Jinja2 HTML template with configurable branding
-    fonts/                 Self-hosted Inter + JetBrains Mono woff2
+    fonts/                 Self-hosted Inter + JetBrains Mono woff2, with their OFL licenses
     SETUP-PROMPT.md        Copy-paste prompt for applying template to a repo
   scripts/                 sync_from_registry.py, validate_registry.py, check_fleet_about.py,
                            register_tool.py, drift_check/ (fleet drift checker), release_doc_sync/
@@ -262,6 +262,8 @@ Pull requests welcome. See [CONTRIBUTING.md](CONTRIBUTING.md) for setup, how-to 
 ## License
 
 <a href="LICENSE"><img src="https://img.shields.io/badge/license-CC--BY--NC--ND--4.0-green" alt="License: CC BY-NC-ND 4.0" /></a>
+
+Third-party assets keep their own licenses: the self-hosted Inter and JetBrains Mono fonts in `site-template/fonts/` and `docs/fonts/` are under the SIL Open Font License 1.1 (`OFL-Inter.txt`, `OFL-JetBrainsMono.txt` next to the font files). The site builder copies the whole folder, license files included, into every tool site.
 
 ---
 

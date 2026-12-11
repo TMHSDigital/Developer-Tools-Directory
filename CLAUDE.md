@@ -34,7 +34,7 @@ Developer-Tools-Directory/
   site-template/
     build_site.py            # Builds GitHub Pages for tool repos from their metadata
     template.html.j2         # Shared HTML template with configurable branding
-    fonts/                   # Self-hosted Inter + JetBrains Mono woff2
+    fonts/                   # Self-hosted Inter + JetBrains Mono woff2 (+ OFL texts)
     SETUP-PROMPT.md          # Copy-paste prompt for applying template to a repo
   docs/
     index.html               # GitHub Pages catalog site (inline CSS and JS)
