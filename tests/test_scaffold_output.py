@@ -182,3 +182,27 @@ def test_registry_entry_has_a_valid_category():
         skill_count=0, rule_count=0, license_key="cc-by-nc-nd-4.0",
     )
     assert entry["category"] in CATEGORIES
+
+
+def test_generated_skills_follow_the_skills_standard(tmp_path: Path):
+    """#178: standards/skills.md is the single SKILL.md definition: name,
+    description and standards-version in frontmatter, triggers in a
+    ## Trigger body section that the docs-site build renders."""
+    import sys as _sys
+
+    _sys.path.insert(0, str(REPO_ROOT / "site-template"))
+    import build_site  # noqa: E402
+
+    repo = _gen(tmp_path, name="Skill Check", skills=2)
+    skills = sorted((repo / "skills").glob("*/SKILL.md"))
+    assert len(skills) == 2
+    for skill in skills:
+        meta, body = build_site.parse_frontmatter(skill.read_text(encoding="utf-8"))
+        assert {"name", "description", "standards-version"} <= set(meta), meta
+        assert meta["name"] == skill.parent.name
+        assert "triggers" not in meta and "globs" not in meta
+        assert "## Trigger" in body
+    parsed = build_site.parse_skills(repo)
+    assert all(s.get("triggers") for s in parsed), parsed
+    standard = (REPO_ROOT / "standards" / "skills.md").read_text(encoding="utf-8")
+    assert "| `standards-version` | string |" in standard and "## Trigger" in standard

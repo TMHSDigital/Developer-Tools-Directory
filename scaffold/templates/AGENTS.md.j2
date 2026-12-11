@@ -139,7 +139,7 @@ Keeps repository labels in sync.
 {% if type == 'cursor-plugin' %}
 ### New skill
 
-1. Create `skills/<name>/SKILL.md` with YAML frontmatter (title, description, globs)
+1. Create `skills/<name>/SKILL.md` with YAML frontmatter (`name`, `description`, `standards-version`) and a `## Trigger` section
 2. Add the path to `plugin.json` under `"skills"`
 3. Update counts in README.md
 4. Use `feat:` commit prefix

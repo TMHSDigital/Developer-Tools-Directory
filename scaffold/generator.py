@@ -208,13 +208,14 @@ def build_context(
 
 def _skill_content(skill: str, standards_version: str) -> str:
     title = skill.replace("-", " ").title()
+    # Frontmatter and the Trigger section follow standards/skills.md (#178).
     return (
         f"---\nname: {skill}\n"
         "description: TODO - describe this skill\n"
-        'globs: ["**/*"]\n'
-        "alwaysApply: false\n"
         f"standards-version: {standards_version}\n"
-        f"---\n\n# {title}\n\nTODO: Add skill content here.\n"
+        f"---\n\n# {title}\n\nTODO: Add skill content here.\n\n"
+        "## Trigger\n\n"
+        '- "TODO: a natural-language request that should invoke this skill"\n'
     )
 
 

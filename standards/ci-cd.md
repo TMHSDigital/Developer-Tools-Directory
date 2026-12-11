@@ -108,7 +108,7 @@ MCP-server repos require three workflows: `drift-check.yml`, `stale.yml`, and `p
 
 - Use `${{ secrets.GITHUB_TOKEN }}` (automatically provided) for all Git operations
 - Never store custom secrets unless absolutely required (e.g., npm publish tokens)
-- Set minimal `permissions` at the workflow level, not at the job level
+- Set `permissions: {}` at the workflow level and grant each job only what it needs (see [security.md](security.md))
 
 ## Branch Protection and Merge Policy
 
