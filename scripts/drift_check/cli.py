@@ -52,6 +52,7 @@ if __package__ in (None, ""):
         load_required_refs,
     )
     from drift_check.config import ConfigError, load_config  # type: ignore
+    from validate_registry import FLEET_LIVE_STATUSES  # type: ignore
     from drift_check.report import gh_summary, issue, json_out, markdown  # type: ignore
     from drift_check.semver import parse_version  # type: ignore
     from drift_check.signals import _classify_by_name  # type: ignore
@@ -73,6 +74,7 @@ else:
     )
     from .checks.required_refs import RequiredRefsError, load_required_refs
     from .config import ConfigError, load_config
+    from ..validate_registry import FLEET_LIVE_STATUSES
     from .report import gh_summary, issue, json_out, markdown
     from .semver import parse_version
     from .signals import _classify_by_name
@@ -134,7 +136,8 @@ def build_parser() -> argparse.ArgumentParser:
         "--all",
         action="store_true",
         help=(
-            "check every active repo in registry.json via sparse-checkout. "
+            "check every live repo in registry.json (every status except "
+            "deprecated and archived) via sparse-checkout. "
             "Requires --gh-token."
         ),
     )
@@ -378,10 +381,7 @@ def _expand_all_repos(meta_repo_path: Path) -> List[str]:
         )
         raise SystemExit(2)
     data = json.loads(reg_path.read_text(encoding="utf-8"))
-    return [r["repo"] for r in data if r.get("status") not in RETIRED_STATUSES]
-
-
-RETIRED_STATUSES = frozenset({"deprecated", "archived"})
+    return [r["repo"] for r in data if r.get("status") in FLEET_LIVE_STATUSES]
 
 
 def _run_checks(

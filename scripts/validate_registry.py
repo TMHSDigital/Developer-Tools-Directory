@@ -35,7 +35,15 @@ SCHEMA: dict[str, type] = {
 }
 OPTIONAL: dict[str, type] = {"npm": str, "archetype": str, "category": str}
 VALID_TYPES = {"cursor-plugin", "mcp-server"}
-VALID_STATUS = {"experimental", "beta", "active", "maintenance", "deprecated", "archived"}
+# Lifecycle statuses, in lifecycle order (standards/lifecycle.md). Every
+# status set used anywhere is derived here (#171).
+STATUSES = ("experimental", "beta", "active", "maintenance", "deprecated", "archived")
+VALID_STATUS = frozenset(STATUSES)
+# Shown on the catalog site and counted in every aggregate (hero stats,
+# README, CLAUDE.md, the GitHub About line, the fleet About report).
+COUNTED_STATUSES = VALID_STATUS - {"archived"}
+# Still maintained in some form: checked by the fleet drift run (--all).
+FLEET_LIVE_STATUSES = VALID_STATUS - {"deprecated", "archived"}
 VALID_PAGES = {"static", "mkdocs", "none"}
 VALID_ARCHETYPES = {"deployed-service"}
 VALID_LICENSES = {"CC-BY-NC-ND-4.0", "CC-BY-NC-ND-4.0 AND MIT", "MIT", "Apache-2.0"}

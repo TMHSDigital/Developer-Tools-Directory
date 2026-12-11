@@ -21,6 +21,11 @@ import sys
 from pathlib import Path
 from typing import Any, Callable
 
+try:
+    from scripts.validate_registry import COUNTED_STATUSES
+except ImportError:  # run as python scripts/check_fleet_about.py
+    from validate_registry import COUNTED_STATUSES  # type: ignore
+
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
 Fetcher = Callable[[str], "dict[str, Any] | None"]
@@ -107,7 +112,7 @@ def check(
 ) -> dict[str, list[str]]:
     report = {}
     for entry in entries:
-        if entry.get("status") in ("archived",):
+        if entry.get("status", "active") not in COUNTED_STATUSES:
             continue
         diffs = compare(entry, fetch(entry["repo"]), wording=wording)
         if diffs:
