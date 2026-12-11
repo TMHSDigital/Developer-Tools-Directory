@@ -256,6 +256,30 @@ def _shallow_clone(repo: str, dest: Path) -> bool:
     return True
 
 
+# Mirrors scripts/drift_check/snapshot.py so site-template can run standalone.
+def _force_remove_readonly(func, path, _exc) -> None:
+    """Clear the permission blocking removal and retry once."""
+    try:
+        if os.name == "nt":
+            os.chmod(path, stat.S_IWRITE)
+        elif func in (os.unlink, os.rmdir):
+            # POSIX requires write and search access to the parent directory.
+            parent = Path(path).parent
+            parent.chmod(parent.stat().st_mode | stat.S_IWUSR | stat.S_IXUSR)
+        else:
+            return
+        func(path)
+    except OSError:
+        pass
+
+
+def _rmtree(path: Path) -> None:
+    if sys.version_info >= (3, 12):
+        shutil.rmtree(path, onexc=_force_remove_readonly)
+    else:
+        shutil.rmtree(path, onerror=_force_remove_readonly)
+
+
 def _run(args: argparse.Namespace, stack: contextlib.ExitStack) -> int:
 
     repo_dirs: dict[str, Path] = {}

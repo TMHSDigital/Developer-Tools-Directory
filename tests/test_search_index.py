@@ -3,9 +3,14 @@ source-scan fallback in aggregate_search.py must find tool names in repos
 that ship no mcp-tools.json manifest."""
 from __future__ import annotations
 
+from argparse import Namespace
+from contextlib import ExitStack
 import json
+import subprocess
 import sys
 from pathlib import Path
+
+import pytest
 
 from tests.conftest import REPO_ROOT
 
@@ -69,3 +74,59 @@ def test_source_scan_typescript_ignores_tests(tmp_path: Path):
         "steam_getPlayerCount",
         "steam_other",
     ]
+
+
+@pytest.mark.parametrize(
+    "error",
+    [subprocess.TimeoutExpired(["git", "clone"], 300), OSError("git unavailable")],
+    ids=["timeout", "os-error"],
+)
+def test_shallow_clone_warns_on_subprocess_error(tmp_path, monkeypatch, capsys, error):
+    def fail_run(*args, **kwargs):
+        raise error
+
+    monkeypatch.setattr(aggregate_search.subprocess, "run", fail_run)
+
+    assert aggregate_search._shallow_clone("Example/Tool", tmp_path / "tool") is False
+    assert f"warning: clone failed for Example/Tool: {error}" in capsys.readouterr().err
+
+
+def test_clone_timeout_still_writes_index(tmp_path, monkeypatch):
+    registry = tmp_path / "registry.json"
+    registry.write_text(json.dumps([
+        {"name": "Slow", "slug": "slow", "repo": "Example/Slow"},
+        {"name": "Fast", "slug": "fast", "repo": "Example/Fast"},
+    ]), encoding="utf-8")
+    out = tmp_path / "search-index.json"
+
+    def run(command, *, timeout, **kwargs):
+        dest = Path(command[-1])
+        if dest.name == "slow":
+            raise subprocess.TimeoutExpired(command, timeout)
+        dest.mkdir()
+        (dest / "mcp-tools.json").write_text('[{"name": "lookup"}]', encoding="utf-8")
+        return subprocess.CompletedProcess(command, 0)
+
+    monkeypatch.setattr(aggregate_search.subprocess, "run", run)
+
+    args = Namespace(registry=registry, out=out, repo_dir=[], scan=None, clone=True)
+    with ExitStack() as stack:
+        aggregate_search._run(args, stack)
+
+    index = json.loads(out.read_text(encoding="utf-8"))
+    assert [entry["slug"] for entry in index] == ["slow", "fast"]
+    assert index[1]["mcpTools"] == ["lookup"]
+
+
+def test_rmtree_removes_readonly_directory_and_file(tmp_path):
+    root = tmp_path / "clone"
+    readonly_dir = root / "pack"
+    readonly_dir.mkdir(parents=True)
+    pack = readonly_dir / "example.pack"
+    pack.write_text("pack data", encoding="utf-8")
+    pack.chmod(0o444)
+    readonly_dir.chmod(0o555)
+
+    aggregate_search._rmtree(root)
+
+    assert not root.exists()

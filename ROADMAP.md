@@ -4,7 +4,7 @@
 
 ## Current Status
 
-**Current:** v1.20.0
+**Current:** v1.20.1
 
 v1.20.0 is a hardening and catalog-quality release driven by a full repository review (issues #101 to #127):
 
