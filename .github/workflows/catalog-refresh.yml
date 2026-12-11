@@ -60,7 +60,7 @@ jobs:
 
       - name: Open pull request with the refresh
         if: steps.drift.outputs.changed == 'true'
-        uses: peter-evans/create-pull-request@5f6978faf089d4d20b00c7766989d076bb2fc7f1 # v8.1.1
+        uses: peter-evans/create-pull-request@3ffccacd46053766916f087ce41d627c0b8cf2d1 # v8.1.3
         with:
           # See sync.yml: GITHUB_TOKEN-opened PRs do not start the required
           # checks. Without SYNC_PR_TOKEN the PR still opens; close and
