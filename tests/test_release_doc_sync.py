@@ -674,7 +674,7 @@ class TestCliExitCodes:
         assert first == 1
         assert second == 0
 
-    def test_rejects_garbage_plugin_version(self, tmp_path: Path):
+    def test_rejects_garbage_plugin_version(self, tmp_path: Path, capsys):
         with pytest.raises(SystemExit) as exc:
             main([
                 "--repo-path", str(tmp_path),
@@ -682,9 +682,10 @@ class TestCliExitCodes:
                 "--previous-version", "1.0.0",
                 "--repository", "TMHSDigital/X",
             ])
-        assert "must be MAJOR.MINOR.PATCH" in str(exc.value)
+        assert exc.value.code == 2
+        assert "must be MAJOR.MINOR.PATCH" in capsys.readouterr().err
 
-    def test_rejects_bad_repository(self, tmp_path: Path):
+    def test_rejects_bad_repository(self, tmp_path: Path, capsys):
         with pytest.raises(SystemExit) as exc:
             main([
                 "--repo-path", str(tmp_path),
@@ -692,7 +693,8 @@ class TestCliExitCodes:
                 "--previous-version", "1.0.0",
                 "--repository", "no-slash",
             ])
-        assert "owner/name" in str(exc.value)
+        assert exc.value.code == 2
+        assert "owner/name" in capsys.readouterr().err
 
     def test_github_output_emitted(self, tmp_path: Path, monkeypatch):
         (tmp_path / "CLAUDE.md").write_text(DOCKER_CLAUDE, encoding="utf-8")

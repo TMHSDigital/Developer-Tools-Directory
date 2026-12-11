@@ -386,6 +386,18 @@ def sync_repo(
 
 
 _SEMVER_RE = re.compile(r"^\d+\.\d+\.\d+$")
+_DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+
+
+def _arg_error(message: str) -> None:
+    """Report a bad argument to stderr and exit with the tool-error code.
+
+    The calling action treats rc=0 and rc=1 as success. A string passed to
+    SystemExit would be printed but exit with 1, silently looking like a
+    successful sync that changed files.
+    """
+    print(f"::error::{message}", file=sys.stderr)
+    raise SystemExit(2)
 
 
 def _parse_args(argv: Optional[List[str]] = None) -> argparse.Namespace:
@@ -432,21 +444,24 @@ def _parse_args(argv: Optional[List[str]] = None) -> argparse.Namespace:
 
 def _validate_args(ns: argparse.Namespace) -> None:
     if not _SEMVER_RE.match(ns.plugin_version):
-        raise SystemExit(
-            f"::error::--plugin-version must be MAJOR.MINOR.PATCH; got {ns.plugin_version!r}"
+        _arg_error(
+            f"--plugin-version must be MAJOR.MINOR.PATCH; got {ns.plugin_version!r}"
         )
     if not _SEMVER_RE.match(ns.previous_version):
-        raise SystemExit(
-            f"::error::--previous-version must be MAJOR.MINOR.PATCH; got {ns.previous_version!r}"
+        _arg_error(
+            f"--previous-version must be MAJOR.MINOR.PATCH; got {ns.previous_version!r}"
         )
     if "/" not in ns.repository:
-        raise SystemExit(
-            f"::error::--repository must be owner/name; got {ns.repository!r}"
-        )
+        _arg_error(f"--repository must be owner/name; got {ns.repository!r}")
     if not ns.repo_path.is_dir():
-        raise SystemExit(
-            f"::error::--repo-path does not exist or is not a directory: {ns.repo_path}"
-        )
+        _arg_error(f"--repo-path does not exist or is not a directory: {ns.repo_path}")
+    if ns.date is not None:
+        try:
+            if not _DATE_RE.match(ns.date):
+                raise ValueError
+            _dt.date.fromisoformat(ns.date)
+        except ValueError:
+            _arg_error(f"--date must be YYYY-MM-DD; got {ns.date!r}")
 
 
 def _print_result(result: SyncResult) -> None:
@@ -492,8 +507,11 @@ def main(argv: Optional[List[str]] = None) -> int:
             repository=ns.repository,
             release_date=release_date,
         )
-    except OSError as exc:
-        print(f"::error::I/O failure during sync: {exc}", file=sys.stderr)
+    except (OSError, ValueError) as exc:
+        # UnicodeDecodeError is a ValueError; an undecodable doc must be a
+        # tool error (2), not an uncaught traceback that exits 1 and is read
+        # by the action as "files changed".
+        print(f"::error::cannot process docs during sync: {exc}", file=sys.stderr)
         return 2
 
     _print_result(result)
