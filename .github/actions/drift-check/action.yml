@@ -15,7 +15,8 @@
 #      today, but pip install -r requirements.txt runs anyway in case it
 #      grows deps in Phase 3).
 #   3. Runs the checker in `self` mode (caller's checkout) or `all` mode
-#      (every active repo in registry.json via sparse-checkout).
+#      (every live repo in registry.json, i.e. every status except
+#      deprecated and archived, via sparse-checkout).
 #   4. Optionally upserts the sticky drift issue (meta-repo only).
 #   5. Writes a step summary and exposes counts as outputs so the calling
 #      workflow can branch on them.
@@ -40,7 +41,7 @@ author: 'TMHSDigital'
 
 inputs:
   mode:
-    description: '"self" to check only the calling repo (uses GITHUB_WORKSPACE); "all" to check every active registry.json entry via sparse-checkout.'
+    description: '"self" to check only the calling repo (uses GITHUB_WORKSPACE); "all" to check every live registry.json entry (every status except deprecated and archived) via sparse-checkout.'
     required: true
     default: 'self'
   format:

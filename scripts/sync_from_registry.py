@@ -36,9 +36,9 @@ from pathlib import Path
 from typing import Any
 
 try:  # imported as scripts.sync_from_registry (tests, scaffold)
-    from scripts.validate_registry import CATEGORIES
+    from scripts.validate_registry import CATEGORIES, COUNTED_STATUSES, STATUSES
 except ImportError:  # run directly as scripts/sync_from_registry.py
-    from validate_registry import CATEGORIES
+    from validate_registry import CATEGORIES, COUNTED_STATUSES, STATUSES
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 REGISTRY_PATH = REPO_ROOT / "registry.json"
@@ -168,13 +168,9 @@ def render_readme_descriptions(entries: list[dict[str, Any]]) -> str:
 
 
 def aggregate_stats(entries: list[dict[str, Any]]) -> dict[str, int]:
-    # Count every non-archived tool. Experimental, beta, and deprecated tools
-    # are real and visible in the catalog, so they count toward the totals; the
-    # hero JS in docs/index.html applies the same rule. Keep the two in sync.
-    excluded_statuses = {"archived"}
-    visible = [
-        e for e in entries if e.get("status", "active") not in excluded_statuses
-    ]
+    # One rule for every aggregate: COUNTED_STATUSES (every status except
+    # archived) from scripts/validate_registry.py.
+    visible = [e for e in entries if e.get("status", "active") in COUNTED_STATUSES]
     return {
         "repos": len(visible),
         "skills": sum(int(e.get("skills") or 0) for e in visible),
@@ -231,7 +227,8 @@ def render_embedded_registry(entries: list[dict[str, Any]]) -> str:
     return script_safe_json(entries)
 
 
-STATUS_ORDER = ("active", "beta", "experimental", "maintenance", "deprecated", "archived")
+# Status filter order: the default status first, then lifecycle order.
+STATUS_ORDER = ("active",) + tuple(s for s in STATUSES if s != "active")
 
 
 def render_filters(entries: list[dict[str, Any]]) -> str:
@@ -253,7 +250,10 @@ def render_filters(entries: list[dict[str, Any]]) -> str:
             f'data-filter="{esc(value)}" aria-pressed="{"true" if active else "false"}">'
             f"{esc(label)}</button>"
         )
-    statuses = [s for s in STATUS_ORDER if any(e.get("status") == s for e in entries)]
+    statuses = [
+        s for s in STATUS_ORDER
+        if s in COUNTED_STATUSES and any(e.get("status") == s for e in entries)
+    ]
     lines.append('    <label class="sr-only" for="statusFilter">Filter by status</label>')
     lines.append('    <select id="statusFilter" class="status-filter">')
     lines.append('      <option value="all">Any status</option>')
@@ -302,6 +302,8 @@ def render_static_cards(entries: list[dict[str, Any]]) -> str:
     out = []
     for e in entries:
         status = e.get("status", "active")
+        if status not in COUNTED_STATUSES:
+            continue  # archived tools are not shown on the catalog site
         is_mcp = e["type"] == "mcp-server"
         attrs = (
             f'data-type="{esc(e["type"])}" data-category="{esc(e.get("category", ""))}" '
