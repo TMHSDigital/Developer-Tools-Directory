@@ -114,7 +114,7 @@ def _read_meta_version(repo_root: Path) -> Version:
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
         prog="drift_check",
-        description="Agent-file drift checker (Phase 2 Session A)",
+        description="Check tool repos for drift from the meta-repo standards (version signals, references, required workflows, stale counts).",
     )
     p.add_argument(
         "--local",

@@ -23,16 +23,7 @@ v1.20.0 is a hardening and catalog-quality release driven by a full repository r
 
 ## Next
 
-Tracked as GitHub issues; contributions welcome.
-
-- One-click install: "Add to Cursor" deeplinks and copy-config snippets on every card ([#128](https://github.com/TMHSDigital/Developer-Tools-Directory/issues/128))
-- List the `@tmhs` MCP servers on the official MCP Registry and major directories ([#129](https://github.com/TMHSDigital/Developer-Tools-Directory/issues/129))
-- Sharper positioning and a quick start in the README and site hero ([#130](https://github.com/TMHSDigital/Developer-Tools-Directory/issues/130))
-- Per-tool landing pages, structured data, and an RSS feed ([#131](https://github.com/TMHSDigital/Developer-Tools-Directory/issues/131))
-- Scaffold for outside authors: `--owner`, `--npm-scope`, `--dry-run`, language choice ([#132](https://github.com/TMHSDigital/Developer-Tools-Directory/issues/132))
-- Trust signals on cards and a public fleet health page ([#133](https://github.com/TMHSDigital/Developer-Tools-Directory/issues/133))
-- A Claude Code plugin marketplace and multi-client install docs ([#134](https://github.com/TMHSDigital/Developer-Tools-Directory/issues/134))
-- A documented licensing decision for code versus docs ([#135](https://github.com/TMHSDigital/Developer-Tools-Directory/issues/135))
+Planned work is tracked as [open GitHub issues](https://github.com/TMHSDigital/Developer-Tools-Directory/issues); contributions welcome. Issues labeled `enhancement` are the candidates for the next minor release.
 
 ## Release Plan
 
@@ -296,7 +287,7 @@ Maintenance, documentation, and packaging consistency.
 
 ## Completed
 
-- [x] `registry.json` schema with 10 registered tools and full CI validation
+- [x] `registry.json` schema with its first 10 registered tools and full CI validation
 - [x] Standards documentation (CI/CD, GitHub Pages, repo structure, versioning)
 - [x] Scaffold generator (`create-tool.py`) with Jinja2 templates
 - [x] GitHub Pages catalog site (`docs/index.html`)
@@ -337,13 +328,11 @@ Maintenance, documentation, and packaging consistency.
 
 ## Release Process
 
-1. Implement all items for the milestone
-2. Update `registry.json` if tool metadata changed
-3. Run `validate.yml` CI (schema validation + scaffold dry-run)
-4. Rebuild all affected tool repo sites locally and verify
-5. Update `CHANGELOG.md` and this file
-6. Commit, tag, push, create GitHub release
-7. Trigger `pages.yml` deploys for affected tool repos
+1. Implement all items for the milestone, each through a PR that passes the 8 required checks
+2. Update `registry.json` if tool metadata changed and run `python scripts/sync_from_registry.py`
+3. Bump `VERSION` (and this file's Current Status) in a release PR; see [`standards/versioning.md`](standards/versioning.md)
+4. Merge it: `release.yml` tags `v<VERSION>`, moves the floating `v1`/`v1.MINOR` tags, and publishes the GitHub release with release-drafter's notes
+5. Rebuild affected tool repo sites (their `pages.yml`) if the site template changed
 
 ---
 

@@ -38,12 +38,12 @@ Added `og:title`, `og:description`, `og:type`, and `og:image` meta tags to the d
 - Inline CSS and JS (no external stylesheets or scripts to fetch)
 - `prefers-reduced-motion` support disabling animations
 - Passive event listeners on scroll handlers
-- Single HTML file per site (no additional network requests beyond fonts and logo)
+- Single HTML file per site (no additional network requests beyond fonts and images; the catalog embeds its registry and search index instead of fetching them)
 
 ## Notes
 
 - Performance scores fluctuate by ~5-10 points between runs due to network variability and GitHub Pages CDN.
-- The Directory Catalog score is lower because it has a larger DOM (9 tool cards, standards grid, embedded registry JSON, and search index JSON).
+- The Directory Catalog score is lower because it has a larger DOM (one card per cataloged tool, the standards grid, and the embedded registry and search index JSON).
 - Steam site's lower performance score is due to its larger page size (30 skills, 25 MCP tools).
 - Accessibility at 95 across all sites; the remaining 5 points are typically contrast ratios on dim text and missing landmark roles.
 

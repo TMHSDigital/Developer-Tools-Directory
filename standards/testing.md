@@ -100,4 +100,4 @@ Coverage reports (e.g. `pytest --cov`) are encouraged but not gated.
 
 ## Scaffold output
 
-The [scaffold generator](../scaffold/) emits a `tests/` folder, a framework install file, and a `tests/README.md` pointing to this standard. Repos created before this standard landed should backfill tests before their next minor version bump.
+The [scaffold generator](../scaffold/) emits a runnable test setup only for mcp-server repos (a vitest test under `src/`, run by `npm test` in CI). Cursor plugins get no `tests/` folder; add one when the repo gains code (for example a Python MCP server) and follow this standard. Repos created before this standard landed should backfill tests before their next minor version bump.

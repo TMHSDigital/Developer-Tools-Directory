@@ -15,6 +15,8 @@ Developer Tools Directory is a **meta-repository** that catalogs, standardizes, 
 
 ```
 Developer-Tools-Directory/
+  VERSION                    # Meta-repo release version (release.yml tags v<VERSION>)
+  STANDARDS_VERSION          # Version of the standards tool repos declare (standards-version markers)
   registry.json              # Source of truth for all tool repos
   registry.schema.json       # JSON Schema for registry.json (generated from validate_registry.py)
   standards/                 # Convention docs (structure, CI/CD, testing, MCP, security, licensing, etc.)
@@ -26,6 +28,9 @@ Developer-Tools-Directory/
     validate_registry.py     # registry.json schema and consistency checks (CI + tests)
     check_fleet_about.py     # Report-only: GitHub About drift vs registry across the fleet
     register_tool.py         # Build (or --write) a registry entry from an existing repo
+    check_docs_site.py       # Structural checks for docs/index.html (Validate docs site job)
+    drift_check/             # Fleet drift checker (CLI, checks, snapshots, reports)
+    release_doc_sync/        # CHANGELOG/CLAUDE/ROADMAP alignment used by tool-repo releases
   site-template/
     build_site.py            # Builds GitHub Pages for tool repos from their metadata
     template.html.j2         # Shared HTML template with configurable branding
@@ -43,15 +48,17 @@ Developer-Tools-Directory/
     CODEOWNERS               # Review routing
     PULL_REQUEST_TEMPLATE.md
     ISSUE_TEMPLATE/          # Bug report, feature request, config
-    workflows/               # Validate, sync, pages, release, stale, codeql, etc.
-      README.md              # Action-pinning convention
+    actions/                 # Composite actions tool repos pin: drift-check, release-doc-sync
+    workflows/               # Validate, sync, pages, release, drift-check, fleet-counts, etc.
+      README.md              # Workflow list, composite actions, action-pinning convention
+  tests/                     # pytest suite (python -m pytest)
 ```
 
 ## Key Files
 
 ### registry.json
 
-Array of tool objects. Each entry has: `name`, `repo`, `slug`, `description`, `type` (cursor-plugin | mcp-server), `category` (catalog filter chip; allowed values in `scripts/validate_registry.py`), `homepage`, `skills`, `rules`, `mcpTools`, `extras`, `topics`, `status`, `language`, `license`, `pagesType`, `hasCI`. `status` is one of `experimental`, `beta`, `active`, `maintenance`, `deprecated`, or `archived` (see [`standards/lifecycle.md`](standards/lifecycle.md)).
+Array of tool objects. Each entry has: `name`, `repo`, `slug`, `description`, `type` (cursor-plugin | mcp-server), `category` (catalog filter chip; allowed values in `scripts/validate_registry.py`), `homepage`, `skills`, `rules`, `mcpTools`, `extras`, `topics`, `status`, `language`, `license`, `pagesType`, `hasCI`. `status` is one of `experimental`, `beta`, `active`, `maintenance`, `deprecated`, or `archived` (see [`standards/lifecycle.md`](standards/lifecycle.md)). Optional fields: `npm` (an `@tmhs/` package; required for npm-published mcp-servers past experimental) and `archetype` (`deployed-service`, mcp-server only, with no `npm`).
 
 There is intentionally no per-tool `version` field. Tool repos release often (any PR can bump the version), so a catalog-pinned version re-stales on each tool's next release; the catalog tracks tools by repo and homepage instead. Do not reintroduce it.
 
@@ -132,7 +139,20 @@ A PR cannot be merged until all 8 required status checks pass: `Validate registr
 
 ```bash
 pip install -r requirements.txt  # Jinja2
+pip install -r requirements-test.txt  # pytest, PyYAML, jsonschema
 ```
+
+### Running the tests
+
+```bash
+python -m pytest
+```
+
+CI runs the same suite on Python 3.11 to 3.13 plus `ruff check scripts tests site-template scaffold`.
+
+### STANDARDS_VERSION
+
+`STANDARDS_VERSION` is the standards release tool repos declare in their `standards-version` markers (AGENTS.md, CLAUDE.md, skills, rules). The drift checker reports a MAJOR or MINOR mismatch as an error; see [`standards/versioning.md`](standards/versioning.md).
 
 ### Testing the scaffold
 

@@ -6,7 +6,7 @@ This is a specification, not prose. Each clause is a testable assertion. The can
 
 ## Why this exists
 
-The ecosystem has had two recurring "born wrong" failure modes:
+The ecosystem has had three recurring "born wrong" failure modes:
 
 1. A repo generated with the wrong workflow set (an mcp-server emitted with `validate.yml`/`release.yml`, which assume a plugin manifest). Fixed in PR #74.
 2. A repo whose type the drift checker could not detect, because detection keyed on incidental directory presence rather than a positive manifest marker. An mcp-server rendered with a `skills/` directory silently classified as `unknown` and lost required-workflow enforcement.
