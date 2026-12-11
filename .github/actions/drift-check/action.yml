@@ -72,6 +72,10 @@ inputs:
     description: 'mode=all only: comma-separated owner/name or name slugs to check instead of every live registry repo. A partial run never updates the sticky issue.'
     required: false
     default: ''
+  fail-on:
+    description: 'Lowest finding severity that fails the step: "error" or "warn". Empty (default) means "error" for mode=self, where warnings such as the deliberately over-eager stale-counts are for review, and "warn" for mode=all, the meta-repo fleet report (#188).'
+    required: false
+    default: ''
   caller-path:
     description: 'When mode=self, path inside GITHUB_WORKSPACE that points at the caller checkout. Defaults to "." (root).'
     required: false
@@ -165,6 +169,7 @@ runs:
         INPUT_CALLER_PATH: ${{ inputs.caller-path }}
         INPUT_FORMAT: ${{ inputs.format }}
         INPUT_REPOS: ${{ inputs.repos }}
+        INPUT_FAIL_ON: ${{ inputs.fail-on }}
         INPUT_UPDATE_STICKY: ${{ inputs.update-sticky-issue }}
         META_SHA: ${{ steps.meta.outputs.sha }}
       run: |
@@ -213,6 +218,15 @@ runs:
           fi
         fi
 
+        FAIL_ON="$INPUT_FAIL_ON"
+        if [ -z "$FAIL_ON" ]; then
+          if [ "$INPUT_MODE" = "self" ]; then FAIL_ON=error; else FAIL_ON=warn; fi
+        fi
+        case "$FAIL_ON" in
+          error|warn) ;;
+          *) echo "::error::invalid fail-on: $FAIL_ON (expected 'error' or 'warn')"; exit 2 ;;
+        esac
+
         # One invocation produces every artifact, so the fleet is cloned
         # once and the summary, counts, exit code and sticky issue all come
         # from the same snapshot (#162).
@@ -221,6 +235,7 @@ runs:
           --format "$INPUT_FORMAT" \
           --json-output "$OUT_DIR/drift-findings.json" \
           --meta-commit "$META_SHA" \
+          --fail-on "$FAIL_ON" \
           "${STICKY_ARGS[@]}" | tee "$OUT_DIR/drift-stdout.txt"
         FINDINGS_RC=${PIPESTATUS[0]}
 

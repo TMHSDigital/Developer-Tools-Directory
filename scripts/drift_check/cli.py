@@ -200,6 +200,16 @@ def build_parser() -> argparse.ArgumentParser:
         ),
     )
     p.add_argument(
+        "--fail-on",
+        choices=("error", "warn"),
+        default="warn",
+        help=(
+            "lowest severity that makes the exit code 1 (default: warn). "
+            "Use 'error' when warnings are for review only: stale-counts "
+            "deliberately over-warns (#188)"
+        ),
+    )
+    p.add_argument(
         "--sticky-best-effort",
         action="store_true",
         help=(
@@ -531,14 +541,14 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                 return 2
             print(f"warning: sticky-issue upsert failed: {exc}", file=sys.stderr)
             sys.stdout.write("Sticky issue: failed\n")
-            return _exit_code(findings)
+            return _exit_code(findings, args.fail_on)
         sys.stdout.write(
             f"Sticky issue: {action}"
             + (f" - {url}" if url else "")
             + "\n"
         )
 
-    return _exit_code(findings)
+    return _exit_code(findings, args.fail_on)
 
 
 def _render(
@@ -552,11 +562,11 @@ def _render(
     return markdown.render(snapshots, findings, verbose=verbose)
 
 
-def _exit_code(findings: Sequence[Finding]) -> int:
-    for f in findings:
-        if f.severity in ("error", "warn"):
-            return 1
-    return 0
+def _exit_code(findings: Sequence[Finding], fail_on: str = "warn") -> int:
+    """1 when any finding is at or above ``fail_on``; warnings still appear
+    in every report either way."""
+    failing = ("error",) if fail_on == "error" else ("error", "warn")
+    return 1 if any(f.severity in failing for f in findings) else 0
 
 
 def _apply_fixes_live(
