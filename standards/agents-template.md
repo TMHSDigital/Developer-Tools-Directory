@@ -64,9 +64,9 @@ Describe each workflow in the repo, what it does, and what triggers it. Include 
 ## Version management
 
 - The **source of truth** for the current version is `.cursor-plugin/plugin.json`.
-- The release workflow auto-bumps it and the README badge on every qualifying
-  push to main.
-- Never manually change the version.
+- Bump it in the PR that should release and update the README badge,
+  CHANGELOG, CLAUDE.md and ROADMAP.md to match; `release.yml` tags it on merge
+  and never writes to main.
 ```
 
 ### 6. Code Conventions

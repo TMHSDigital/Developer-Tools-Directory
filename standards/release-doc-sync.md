@@ -2,6 +2,8 @@
 
 The `release-doc-sync` composite action keeps `CHANGELOG.md`, `CLAUDE.md`, and `ROADMAP.md` aligned with the new `plugin.json` version on every auto-release. It exists because `release.yml` only edits `plugin.json` and the README badge today, which lets doc-consistency tests fail on every PR after a release until the docs are manually updated. This document is the contract that tool-repo `release.yml` workflows consume.
 
+> **Status:** newly scaffolded tool repos do not use this action. They bump the version and update these docs in the PR, and `release.yml` only tags (see [versioning.md](versioning.md)), because a release job that commits to `main` cannot run under the branch protection that [ci-cd.md](ci-cd.md) requires. The action stays supported for existing tool repos that still use the commit-on-release model until they migrate.
+
 ## Source
 
 - Action: `.github/actions/release-doc-sync/action.yml`

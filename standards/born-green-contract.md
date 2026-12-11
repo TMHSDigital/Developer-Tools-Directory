@@ -40,7 +40,7 @@ Running the drift checker against the generated tree yields zero error-severity 
 ### C4. Current markers and pins
 
 - Every `standards-version` marker equals the meta `STANDARDS_VERSION` at generation time.
-- Every workflow action pin is DERIVED from the meta `VERSION` at generation time (for example `drift-check@vMAJOR.MINOR`, `release-doc-sync@vMAJOR.MINOR`, and a matching `meta-repo-ref: vMAJOR.MINOR` so the action YAML and the code it runs come from the same ref). No pin, year, or version is a hardcoded literal in a template.
+- Every workflow action pin is DERIVED from the meta `VERSION` at generation time (for example `drift-check@vMAJOR.MINOR` with a matching `meta-repo-ref: vMAJOR.MINOR`, so the action YAML and the code it runs come from the same ref). No pin, year, or version is a hardcoded literal in a template.
 - Third-party `actions/*` majors come from the single `ACTION_PINS` table in `scaffold/generator.py`, which matches the meta-repo's own workflows; rendered workflows are normalized to it.
 
 ### C5. Consistent README counts

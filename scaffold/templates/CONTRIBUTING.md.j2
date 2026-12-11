@@ -39,6 +39,7 @@ Use [Conventional Commits](https://www.conventionalcommits.org/):
 1. Ensure CI passes (the `validate.yml` workflow checks structure and quality)
 2. Update `CHANGELOG.md` if the change is user-facing
 3. Use a descriptive PR title following conventional commit format
+4. To release, bump `version` in `.cursor-plugin/plugin.json` in the PR (`feat:` minor, `feat!:` or `BREAKING CHANGE` major, anything else patch) and update the README badge, the `CHANGELOG.md` section, the `**Version:**` line in `CLAUDE.md` and `**Current:**` in `ROADMAP.md` to match. CI checks they agree and tags the version on merge; it never writes to `main`.
 {% else %}
 - `feat:` -- new feature, provider adapter, or tool
 - `fix:` -- bug fix

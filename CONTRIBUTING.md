@@ -297,7 +297,7 @@ Rules:
 
 On merge to `main`, `release.yml` compares `VERSION` against the latest tag. If `VERSION` is ahead, it creates tag `v<VERSION>` and a GitHub Release. If they match, the workflow no-ops. If `VERSION` is lower, the workflow fails and refuses to downgrade.
 
-This model applies to the meta-repo only. Tool repos in the ecosystem use the conventional-commit auto-bump model documented in [`standards/versioning.md`](standards/versioning.md).
+Tool repos use the same bump-in-the-PR idea with the version in their manifest (`plugin.json` or `package.json`) instead of a `VERSION` file; see [`standards/versioning.md`](standards/versioning.md).
 
 ### Review checklist
 

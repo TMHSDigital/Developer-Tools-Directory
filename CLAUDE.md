@@ -51,7 +51,7 @@ Developer-Tools-Directory/
 
 Array of tool objects. Each entry has: `name`, `repo`, `slug`, `description`, `type` (cursor-plugin | mcp-server), `category` (catalog filter chip; allowed values in `scripts/validate_registry.py`), `homepage`, `skills`, `rules`, `mcpTools`, `extras`, `topics`, `status`, `language`, `license`, `pagesType`, `hasCI`. `status` is one of `experimental`, `beta`, `active`, `maintenance`, `deprecated`, or `archived` (see [`standards/lifecycle.md`](standards/lifecycle.md)).
 
-There is intentionally no per-tool `version` field. Tool repos auto-bump patch on every content merge, so a catalog-pinned patch version re-stales on each tool's next content PR; the catalog tracks tools by repo and homepage instead. Do not reintroduce it.
+There is intentionally no per-tool `version` field. Tool repos release often (any PR can bump the version), so a catalog-pinned version re-stales on each tool's next release; the catalog tracks tools by repo and homepage instead. Do not reintroduce it.
 
 When updating, run `python scripts/sync_from_registry.py` to regenerate every derived artifact. The `sync-check` CI job blocks PRs that drift.
 
@@ -163,7 +163,7 @@ Open `docs/index.html` in a browser. The script falls back to embedded registry 
 
 ### Release workflow
 
-`release.yml` runs on push to main and reads the `VERSION` file at the repo root. If `VERSION` is ahead of the latest git tag, it creates tag `v<VERSION>` and a GitHub Release. If `VERSION` equals the latest tag, the workflow no-ops. If `VERSION` is lower, the workflow fails. Release notes come from release-drafter's current draft body when present, otherwise from the commit log since the previous tag. The meta-repo uses VERSION-file-driven releases; tool repos use conventional-commit auto-bumps per `standards/versioning.md`.
+`release.yml` runs on push to main and reads the `VERSION` file at the repo root. If `VERSION` is ahead of the latest git tag, it creates tag `v<VERSION>` and a GitHub Release. If `VERSION` equals the latest tag, the workflow no-ops. If `VERSION` is lower, the workflow fails. Release notes come from release-drafter's current draft body when present, otherwise from the commit log since the previous tag. The meta-repo uses VERSION-file-driven releases; tool repos bump the version in their manifest in the PR and their `release.yml` only tags, per `standards/versioning.md`.
 
 ## Conventions
 

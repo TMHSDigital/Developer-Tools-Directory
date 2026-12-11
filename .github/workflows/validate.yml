@@ -163,17 +163,15 @@ jobs:
           grep -q "meta-repo-ref: v${META_MAJOR}.${META_MINOR}$" /tmp/scaffold-test/ci-test-plugin/.github/workflows/drift-check.yml \
             || { echo "::error::drift-check.yml meta-repo-ref does not match its @v${META_MAJOR}.${META_MINOR} pin"; exit 1; }
 
-          # release.yml consumes release-doc-sync@vMAJOR.MINOR (derived from meta VERSION)
-          grep -q "release-doc-sync@v${META_MAJOR}.${META_MINOR}$" /tmp/scaffold-test/ci-test-plugin/.github/workflows/release.yml \
-            || { echo "::error::release.yml does not consume derived release-doc-sync@v${META_MAJOR}.${META_MINOR}"; exit 1; }
+          # release.yml never writes to main (#201): the version is bumped in the
+          # PR and CI only tags and releases
+          if grep -qE 'git push origin main|git commit' /tmp/scaffold-test/ci-test-plugin/.github/workflows/release.yml; then
+            echo "::error::release.yml must not commit or push to main; the version is bumped in the PR"; exit 1
+          fi
 
-          # release-doc-sync script pinned to the same ref as the action (#150)
-          grep -q "meta-repo-ref: v${META_MAJOR}.${META_MINOR}$" /tmp/scaffold-test/ci-test-plugin/.github/workflows/release.yml \
-            || { echo "::error::release.yml meta-repo-ref does not match its @v${META_MAJOR}.${META_MINOR} pin"; exit 1; }
-
-          # release.yml has the initial-release version-handling branch
-          grep -q 'Initial release' /tmp/scaffold-test/ci-test-plugin/.github/workflows/release.yml \
-            || { echo "::error::release.yml missing initial-release branch"; exit 1; }
+          # validate.yml checks the version agrees across plugin.json and the docs
+          grep -q 'validate-version' /tmp/scaffold-test/ci-test-plugin/.github/workflows/validate.yml \
+            || { echo "::error::validate.yml missing validate-version job"; exit 1; }
 
           # release.yml does floating tag automation
           grep -q 'tag -f "v\$major"' /tmp/scaffold-test/ci-test-plugin/.github/workflows/release.yml \
@@ -187,7 +185,7 @@ jobs:
           grep -q 'package-ecosystem: "github-actions"' /tmp/scaffold-test/ci-test-plugin/.github/dependabot.yml \
             || { echo "::error::dependabot.yml missing github-actions ecosystem"; exit 1; }
 
-          # CLAUDE.md has **Version:** line so release-doc-sync can update it
+          # CLAUDE.md has the **Version:** line that validate-version checks
           grep -q '^\*\*Version:\*\* 0\.1\.0' /tmp/scaffold-test/ci-test-plugin/CLAUDE.md \
             || { echo "::error::CLAUDE.md missing **Version:** 0.1.0 line"; exit 1; }
 
