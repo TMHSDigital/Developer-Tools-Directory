@@ -189,6 +189,22 @@ def build_parser() -> argparse.ArgumentParser:
         ),
     )
     p.add_argument(
+        "--json-output",
+        default=None,
+        help=(
+            "also write the JSON report to this path, from the same run as "
+            "--format (one clone pass for both)"
+        ),
+    )
+    p.add_argument(
+        "--sticky-best-effort",
+        action="store_true",
+        help=(
+            "with --update-sticky-issue: report an upsert failure as a warning "
+            "instead of exiting 2 (the drift exit code still applies)"
+        ),
+    )
+    p.add_argument(
         "--verbose",
         action="store_true",
         help="include info-level findings in the report",
@@ -242,7 +258,13 @@ def _build_snapshots(
     meta_repo_path: Path,
     required_refs_path: Optional[Path],
     gh_token: Optional[str],
+    failures: Optional[List[Finding]] = None,
 ) -> List[RepoSnapshot]:
+    """Build every snapshot. A remote repo that cannot be snapshotted is not
+    a reason to drop the whole fleet report (#162): when *failures* is a
+    list, the repo is kept as an empty placeholder snapshot and an error
+    Finding is appended to *failures*; otherwise it is a tool error (exit 2).
+    """
     try:
         cfg = load_config(config_path)
     except ConfigError as exc:
@@ -307,7 +329,30 @@ def _build_snapshots(
                     f"error: remote snapshot failed for {owner}/{name}: {exc}",
                     file=sys.stderr,
                 )
-                raise SystemExit(2)
+                if failures is None:
+                    raise SystemExit(2)
+                snapshots.append(
+                    RepoSnapshot(
+                        slug=name,
+                        repo_type="unknown",
+                        files={},
+                        meta_version=meta_version,
+                        meta_commit=meta_commit,
+                        config=cfg.resolve(name, "unknown"),
+                        meta_standards=meta_standards,
+                        meta_required_refs=dict(required_refs),
+                    )
+                )
+                failures.append(
+                    Finding(
+                        repo=name,
+                        file=None,
+                        check="snapshot",
+                        severity="error",
+                        message=f"remote snapshot failed for {owner}/{name}: {exc}",
+                        suggested_fix="check the repo name, visibility and the token's access",
+                    )
+                )
     return snapshots
 
 
@@ -390,6 +435,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         print(f"error: cannot read STANDARDS_VERSION: {exc}", file=sys.stderr)
         return 2
 
+    snapshot_failures: List[Finding] = []
     try:
         snapshots = _build_snapshots(
             local_paths=local_paths,
@@ -400,11 +446,15 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             meta_repo_path=meta_repo_path,
             required_refs_path=args.required_refs,
             gh_token=gh_token,
+            failures=snapshot_failures,
         )
     except SystemExit as exc:
         return int(exc.code) if exc.code is not None else 2
+    if remote_slugs and not local_paths and len(snapshot_failures) == len(remote_slugs):
+        print("error: every remote snapshot failed; nothing to report", file=sys.stderr)
+        return 2
 
-    findings = _run_checks(snapshots, workflow_content=args.workflow_content)
+    findings = snapshot_failures + _run_checks(snapshots, workflow_content=args.workflow_content)
 
     if args.fix:
         touched = _apply_fixes_live(
@@ -415,6 +465,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             meta_version=meta_version,
         )
         if touched:
+            snapshot_failures = []
             try:
                 snapshots = _build_snapshots(
                     local_paths=local_paths,
@@ -425,10 +476,11 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                     meta_repo_path=meta_repo_path,
                     required_refs_path=args.required_refs,
                     gh_token=gh_token,
+                    failures=snapshot_failures,
                 )
             except SystemExit as exc:
                 return int(exc.code) if exc.code is not None else 2
-            findings = _run_checks(snapshots, workflow_content=args.workflow_content)
+            findings = snapshot_failures + _run_checks(snapshots, workflow_content=args.workflow_content)
 
     if args.format == "gh-summary":
         try:
@@ -447,6 +499,11 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             sys.stdout.write(out_text)
         else:
             Path(args.output).write_text(out_text, encoding="utf-8", newline="\n")
+
+    if args.json_output:
+        Path(args.json_output).write_text(
+            _render(snapshots, findings, "json", args.verbose), encoding="utf-8", newline="\n"
+        )
 
     if args.update_sticky_issue:
         if not gh_token:
@@ -469,8 +526,12 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                 ),
             )
         except RuntimeError as exc:
-            print(f"error: sticky-issue upsert failed: {exc}", file=sys.stderr)
-            return 2
+            if not args.sticky_best_effort:
+                print(f"error: sticky-issue upsert failed: {exc}", file=sys.stderr)
+                return 2
+            print(f"warning: sticky-issue upsert failed: {exc}", file=sys.stderr)
+            sys.stdout.write("Sticky issue: failed\n")
+            return _exit_code(findings)
         sys.stdout.write(
             f"Sticky issue: {action}"
             + (f" - {url}" if url else "")

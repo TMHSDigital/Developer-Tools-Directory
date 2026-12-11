@@ -24,10 +24,9 @@ STUB = """import json, sys
 from pathlib import Path
 with open(Path(__file__).with_name("argv.log"), "a", encoding="utf-8") as f:
     f.write(json.dumps(sys.argv[1:]) + "\\n")
-if "--output" in sys.argv:
-    out = sys.argv[sys.argv.index("--output") + 1]
-    if out not in ("-", "/dev/null"):
-        Path(out).write_text('{"summary": {"errors": 0, "warnings": 0}}', encoding="utf-8")
+if "--json-output" in sys.argv:
+    out = sys.argv[sys.argv.index("--json-output") + 1]
+    Path(out).write_text('{"summary": {"errors": 0, "warnings": 0}}', encoding="utf-8")
 if "--update-sticky-issue" in sys.argv:
     print("Sticky issue: updated")
 sys.exit(0)
@@ -42,6 +41,7 @@ def _run_step(step_id: str, tmp_path, **env):
     bash = shutil.which("bash")
     if not bash:
         pytest.skip("bash needed")
+    tmp_path.mkdir(parents=True, exist_ok=True)
     work = tmp_path / "checker"
     (work / "scripts" / "drift_check").mkdir(parents=True)
     (work / "scripts" / "drift_check" / "cli.py").write_text(STUB, encoding="utf-8")
@@ -51,8 +51,9 @@ def _run_step(step_id: str, tmp_path, **env):
     os.chmod(shim / "python", 0o755)
     out = tmp_path / "gh_output"
     out.write_text("", encoding="utf-8")
-    script = _steps()[step_id]["run"].replace("/tmp/drift-findings.json", str(tmp_path / "findings.json"))
+    script = _steps()[step_id]["run"]
     full_env = {
+        "RUNNER_TEMP": str(tmp_path),
         **os.environ,
         "PATH": f"{shim}{os.pathsep}{os.environ['PATH']}",
         "GITHUB_OUTPUT": str(out),
@@ -63,6 +64,7 @@ def _run_step(step_id: str, tmp_path, **env):
         "INPUT_REPOS": "",
         "META_SHA": "abc",
         "DRIFT_CHECK_ISSUES_TOKEN": "x",
+        "INPUT_UPDATE_STICKY": "true",
         **env,
     }
     proc = subprocess.run([bash, "-c", script], cwd=work, env=full_env, capture_output=True, text=True)
@@ -95,17 +97,39 @@ def test_bad_repos_input_is_a_tool_error(tmp_path, bad):
 
 
 def test_partial_run_never_writes_the_sticky_issue(tmp_path):
-    proc, calls, out = _run_step("sticky", tmp_path, INPUT_REPOS="bounty-radar-mcp")
+    proc, calls, _ = _run_step("run", tmp_path, INPUT_REPOS="bounty-radar-mcp")
     assert proc.returncode == 0
-    assert calls == []
-    assert "action=skipped" in out
+    assert len(calls) == 1 and '"--update-sticky-issue"' not in calls[0]
+    assert (tmp_path / "drift-sticky-action.txt").read_text(encoding="utf-8").strip() == "skipped"
 
 
-def test_full_run_writes_the_sticky_issue(tmp_path):
+def test_full_run_writes_the_sticky_issue_in_the_same_single_pass(tmp_path):
+    """#162: one CLI invocation (one clone pass) produces the report, the
+    JSON counts and the sticky upsert."""
+    proc, calls, out = _run_step("run", tmp_path, INPUT_FORMAT="gh-summary")
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    assert len(calls) == 1, calls
+    call = calls[0]
+    for flag in ('"--all"', '"--update-sticky-issue"', '"--sticky-best-effort"', '"--json-output"', '"gh-summary"'):
+        assert flag in call, flag
+    assert "exit-code=0" in out and "error-count=0" in out
+    assert (tmp_path / "drift-sticky-action.txt").read_text(encoding="utf-8").strip() == "updated"
+
+
+def test_sticky_not_requested_or_no_token(tmp_path):
+    proc, calls, _ = _run_step("run", tmp_path / "a", INPUT_UPDATE_STICKY="false")
+    assert '"--update-sticky-issue"' not in calls[0]
+    proc, calls, _ = _run_step("run", tmp_path / "b", DRIFT_CHECK_ISSUES_TOKEN="")
+    assert '"--update-sticky-issue"' not in calls[0]
+    assert (tmp_path / "b" / "drift-sticky-action.txt").read_text(encoding="utf-8").strip() == "skipped"
+
+
+def test_sticky_step_only_publishes_the_recorded_result(tmp_path):
+    (tmp_path / "drift-sticky-action.txt").write_text("reopened\n", encoding="utf-8")
     proc, calls, out = _run_step("sticky", tmp_path)
     assert proc.returncode == 0
-    assert any('"--update-sticky-issue"' in c for c in calls)
-    assert "action=updated" in out
+    assert calls == [], "the sticky step must not run the checker again"
+    assert "action=reopened" in out
 
 
 def test_workflow_never_writes_sticky_from_pull_requests():
