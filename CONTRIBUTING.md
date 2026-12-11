@@ -85,6 +85,18 @@ For a full end-to-end walkthrough including scaffolding the tool repo, see [`doc
 
 `scripts/validate_registry.py` is the authority (CI runs it as `Validate registry.json`); this table summarizes it.
 
+The same rules are published as a JSON Schema, [`registry.schema.json`](registry.schema.json), also served at `https://tmhsdigital.github.io/Developer-Tools-Directory/registry.schema.json`. It is generated from the validator by `python scripts/sync_from_registry.py` (never edit it by hand; the sync check fails when it is stale). A top-level array cannot carry `$schema`, so map it in your editor to get completion and errors while you type. In VS Code or Cursor, add to `.vscode/settings.json`:
+
+```json
+{
+  "json.schemas": [
+    { "fileMatch": ["/registry.json"], "url": "./registry.schema.json" }
+  ]
+}
+```
+
+The schema cannot express the cross-entry checks (unique `slug` and `repo`); CI still runs the validator for those.
+
 | Field | Type | Constraints |
 |-------|------|-------------|
 | `name` | string | Display name |

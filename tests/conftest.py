@@ -18,3 +18,4 @@ FIXTURES = REPO_ROOT / "tests" / "fixtures" / "drift_check"
 if os.environ.get("DTD_REQUIRE_TEST_DEPS") == "1":
     import jinja2  # noqa: F401
     import yaml  # noqa: F401
+    import jsonschema  # noqa: F401
