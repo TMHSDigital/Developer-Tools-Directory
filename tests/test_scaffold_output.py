@@ -160,3 +160,24 @@ def test_registry_entry_has_a_valid_category():
         skill_count=0, rule_count=0, license_key="cc-by-nc-nd-4.0",
     )
     assert entry["category"] in CATEGORIES
+
+
+@pytest.mark.parametrize(
+    "kw",
+    [
+        {"name": "Fence Plugin", "repo_type": "cursor-plugin"},
+        {"name": "Fence Plugin MCP", "repo_type": "cursor-plugin", "mcp_server": True},
+        {"name": "Fence Server", "repo_type": "mcp-server"},
+    ],
+    ids=["plugin", "plugin+mcp", "mcp-server"],
+)
+def test_generated_markdown_has_balanced_code_fences(tmp_path: Path, kw: dict):
+    """Every generated .md file must have an even number of code-fence lines,
+    so no code block is left open (DTD#209)."""
+    repo = _gen(tmp_path, **kw)
+    for path in repo.rglob("*.md"):
+        text = path.read_text(encoding="utf-8")
+        fences = re.findall(r"^```", text, flags=re.MULTILINE)
+        assert len(fences) % 2 == 0, (
+            f"{path.relative_to(repo)} has an odd number of fence lines ({len(fences)})"
+        )
