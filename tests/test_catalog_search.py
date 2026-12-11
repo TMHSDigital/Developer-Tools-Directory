@@ -44,3 +44,14 @@ console.log(JSON.stringify({
     assert json.loads(out.stdout) == {
         "reordered": True, "multi": True, "ident": True, "miss": False, "blank": 0,
     }
+
+
+def test_empty_state_and_reset():
+    """#196: an empty result says so and offers a reset of search, category
+    and status. The reset button is not a filter chip."""
+    html = (REPO_ROOT / "docs" / "index.html").read_text(encoding="utf-8")
+    assert '<div class="empty-state" id="emptyState" hidden>' in html
+    assert '<button type="button" class="reset-btn" id="resetFilters">' in html
+    js = _inline_scripts()
+    assert "empty.hidden=shown!==0" in js
+    assert "state={q:'',cat:'all',status:'all'};input.value='';apply()" in js
