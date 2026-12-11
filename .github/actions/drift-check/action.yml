@@ -67,6 +67,10 @@ inputs:
     description: 'git ref of TMHSDigital/Developer-Tools-Directory to use for the checker code. Empty (default) means the same ref the caller pinned in `uses:` (github.action_ref), so @v1.20 runs v1.20 code and @<SHA> runs that SHA. If that ref cannot be determined, falls back to the floating v1 tag, never main.'
     required: false
     default: ''
+  repos:
+    description: 'mode=all only: comma-separated owner/name or name slugs to check instead of every live registry repo. A partial run never updates the sticky issue.'
+    required: false
+    default: ''
   caller-path:
     description: 'When mode=self, path inside GITHUB_WORKSPACE that points at the caller checkout. Defaults to "." (root).'
     required: false
@@ -153,11 +157,27 @@ runs:
         INPUT_MODE: ${{ inputs.mode }}
         INPUT_CALLER_PATH: ${{ inputs.caller-path }}
         INPUT_FORMAT: ${{ inputs.format }}
+        INPUT_REPOS: ${{ inputs.repos }}
         META_SHA: ${{ steps.meta.outputs.sha }}
       run: |
         set +e
         EXTRA_ARGS=()
-        if [ "$INPUT_MODE" = "all" ]; then
+        if [ "$INPUT_MODE" = "all" ] && [ -n "$INPUT_REPOS" ]; then
+          IFS=',' read -ra SLUGS <<< "$INPUT_REPOS"
+          for slug in "${SLUGS[@]}"; do
+            slug="$(echo "$slug" | tr -d '[:space:]')"
+            [ -z "$slug" ] && continue
+            if ! [[ "$slug" =~ ^[A-Za-z0-9_][A-Za-z0-9_.-]*(/[A-Za-z0-9_][A-Za-z0-9_.-]*)?$ ]]; then
+              echo "::error::invalid repo slug in repos input: $slug"
+              exit 2
+            fi
+            EXTRA_ARGS+=(--remote "$slug")
+          done
+          if [ "${#EXTRA_ARGS[@]}" -eq 0 ]; then
+            echo "::error::repos input has no slugs"
+            exit 2
+          fi
+        elif [ "$INPUT_MODE" = "all" ]; then
           EXTRA_ARGS+=(--all)
         elif [ "$INPUT_MODE" = "self" ]; then
           EXTRA_ARGS+=(--local "$GITHUB_WORKSPACE/$INPUT_CALLER_PATH")
@@ -223,9 +243,17 @@ runs:
         GH_TOKEN: ${{ inputs.issues-token != '' && inputs.issues-token || inputs.github-token }}
         INPUT_MODE: ${{ inputs.mode }}
         INPUT_CALLER_PATH: ${{ inputs.caller-path }}
+        INPUT_REPOS: ${{ inputs.repos }}
         META_SHA: ${{ steps.meta.outputs.sha }}
       run: |
         set +e
+        # The sticky issue is the fleet-wide report; a partial run would
+        # rewrite it with a subset of repos.
+        if [ -n "$INPUT_REPOS" ]; then
+          echo "::notice::repos input set (partial run); not updating the sticky issue"
+          echo "action=skipped" >> "$GITHUB_OUTPUT"
+          exit 0
+        fi
         if [ -z "$DRIFT_CHECK_ISSUES_TOKEN" ]; then
           echo "::warning::update-sticky-issue=true but no issues-token / github-token provided; skipping"
           echo "action=skipped" >> "$GITHUB_OUTPUT"
