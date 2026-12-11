@@ -6,6 +6,8 @@ import json
 import sys
 from pathlib import Path
 
+import pytest
+
 from tests.conftest import REPO_ROOT
 
 sys.path.insert(0, str(REPO_ROOT / "site-template"))
@@ -49,6 +51,28 @@ def test_count_check_skips_the_unreadable_manifest(tmp_path):
     repos = _repos(tmp_path)
     registry = json.loads(_registry(tmp_path).read_text(encoding="utf-8"))
     index = aggregate_search.build_index(_registry(tmp_path), repos, {})
+    problems = aggregate_search.count_mismatches(registry, index, repos)
+    assert not any("bad: mcpTools" in p for p in problems)
+
+
+@pytest.mark.parametrize(
+    "payload",
+    ['[{"name": "a"}, {"description": "no name"}]', '["a", "b"]', '[{"name": ""}]'],
+    ids=["entry-without-name", "bare-strings", "empty-name"],
+)
+def test_wrong_entry_shape_keeps_prior_names(tmp_path, capsys, payload):
+    """#273: valid JSON whose entries are not named objects is skipped like
+    invalid JSON instead of raising KeyError/TypeError for the whole fleet."""
+    repos = _repos(tmp_path)
+    (repos["bad"] / "mcp-tools.json").write_text(payload, encoding="utf-8")
+    existing = {"bad": {"slug": "bad", "skills": [], "rules": [], "mcpTools": ["a", "b", "c"]}}
+    registry_path = _registry(tmp_path)
+    index = aggregate_search.build_index(registry_path, repos, existing)
+    by_slug = {e["slug"]: e for e in index}
+    assert by_slug["bad"]["mcpTools"] == ["a", "b", "c"]
+    assert by_slug["good"]["mcpTools"] == ["only_tool"]
+    assert capsys.readouterr().err.count("not an object with a name") == 1
+    registry = json.loads(registry_path.read_text(encoding="utf-8"))
     problems = aggregate_search.count_mismatches(registry, index, repos)
     assert not any("bad: mcpTools" in p for p in problems)
 
