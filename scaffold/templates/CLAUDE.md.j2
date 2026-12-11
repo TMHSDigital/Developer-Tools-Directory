@@ -37,7 +37,7 @@ This file provides guidance for Claude Code when working in this repository.
 {% if type == 'cursor-plugin' %}
 - Use conventional commits (`feat:`, `fix:`, `chore:`, `docs:`)
 - Bump the version in `.cursor-plugin/plugin.json` in your PR and update the README badge, CHANGELOG, this file's **Version:** line and ROADMAP **Current:** to match (`validate-version` checks them); `release.yml` tags that version on merge and never writes to `main`
-- All skills need YAML frontmatter with title, description, globs
+- Skills need YAML frontmatter with `name`, `description` and `standards-version`, plus a `## Trigger` section (see `standards/skills.md` in Developer-Tools-Directory)
 - All rules need frontmatter with description, globs, alwaysApply
 {% else %}
 - Use conventional commits (`feat:`, `fix:`, `chore:`, `docs:`)
