@@ -81,10 +81,13 @@ _DIALOGUE_LINE_RE = re.compile(
 def _strip_frontmatter(content: bytes) -> bytes:
     """If the file starts with a YAML frontmatter block, strip it and
     return the body only. Otherwise return content unchanged."""
-    if not content.startswith(b"---"):
+    # A leading BOM must not hide the block (#155); the BOM has no newline,
+    # so line offsets computed from the original content stay correct.
+    data = content[3:] if content.startswith(b"\xef\xbb\xbf") else content
+    if not data.startswith(b"---"):
         return content
     # Find the closing fence starting from line 2.
-    lines = content.split(b"\n")
+    lines = data.split(b"\n")
     if not lines or lines[0].rstrip(b"\r").strip() != b"---":
         return content
     for i in range(1, len(lines)):
