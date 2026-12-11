@@ -38,7 +38,7 @@ with:
 | --- | --- |
 | `changed` | `true` if at least one doc file was modified, `false` otherwise. |
 | `files-changed` | Space-separated list of file basenames modified. Empty when `changed=false`. |
-| `changelog-action` | One of `inserted`, `idempotent`, `missing`. |
+| `changelog-action` | One of `inserted`, `updated` (an existing `## [X.Y.Z] - Unreleased` heading was dated), `idempotent`, `missing`. |
 | `claude-action` | One of `updated`, `idempotent`, `missing`. |
 | `roadmap-action` | One of `updated`, `idempotent`, `missing`. |
 

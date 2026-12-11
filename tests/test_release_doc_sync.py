@@ -278,6 +278,53 @@ class TestChangelog:
         text = path.read_text(encoding="utf-8")
         assert text.index("## [Unreleased]") < text.index("## [1.1.0]") < text.index("## [1.0.0]")
 
+    def test_scaffold_unreleased_heading_is_dated_on_first_release(self, tmp_path: Path):
+        """#204: the scaffold writes ``## [0.1.0] - Unreleased`` and the first
+        release keeps 0.1.0, so the heading must be dated, not skipped."""
+        template = (REPO_ROOT / "scaffold" / "templates" / "CHANGELOG.md.j2").read_text(encoding="utf-8")
+        assert "## [0.1.0] - Unreleased" in template, "test assumes the scaffold heading shape"
+        path = tmp_path / "CHANGELOG.md"
+        path.write_text(
+            "# Changelog\n\n## [0.1.0] - Unreleased\n\n### Added\n\n- Initial project scaffold\n",
+            encoding="utf-8",
+        )
+        result = sync_changelog(
+            path, plugin_version="0.1.0", repository="TMHSDigital/X", release_date="2026-12-11",
+        )
+        assert result.action == "updated"
+        assert result.changed is True
+        text = path.read_text(encoding="utf-8")
+        assert "## [0.1.0] - 2026-12-11\n" in text
+        assert "Unreleased" not in text
+        assert text.count("## [0.1.0]") == 1
+
+        again = sync_changelog(
+            path, plugin_version="0.1.0", repository="TMHSDigital/X", release_date="2026-12-12",
+        )
+        assert again.action == "idempotent"
+        assert "## [0.1.0] - 2026-12-11\n" in path.read_text(encoding="utf-8")
+
+    def test_keep_a_changelog_unreleased_section_is_left_alone(self, tmp_path: Path):
+        path = tmp_path / "CHANGELOG.md"
+        original = "# Changelog\n\n## [Unreleased]\n\n- pending\n\n## [1.0.0] - 2026-01-01\n"
+        path.write_text(original, encoding="utf-8")
+        result = sync_changelog(
+            path, plugin_version="1.0.0", repository="TMHSDigital/X", release_date="2026-12-11",
+        )
+        assert result.action == "idempotent"
+        assert path.read_text(encoding="utf-8") == original
+
+    def test_unreleased_heading_for_another_version_is_not_dated(self, tmp_path: Path):
+        path = tmp_path / "CHANGELOG.md"
+        path.write_text("# Changelog\n\n## [0.2.0] - Unreleased\n\n- next\n", encoding="utf-8")
+        result = sync_changelog(
+            path, plugin_version="0.1.1", repository="TMHSDigital/X", release_date="2026-12-11",
+        )
+        assert result.action == "inserted"
+        text = path.read_text(encoding="utf-8")
+        assert "## [0.2.0] - Unreleased" in text
+        assert "## [0.1.1] - 2026-12-11" in text
+
     def test_prose_and_link_refs_do_not_count_as_present(self, tmp_path: Path):
         path = tmp_path / "CHANGELOG.md"
         path.write_text(
