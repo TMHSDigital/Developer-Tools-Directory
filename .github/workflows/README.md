@@ -35,7 +35,7 @@ Both check out the checker code at the same ref as the `uses:` pin unless `meta-
 Third-party actions are pinned by full commit SHA, with the version tag in a comment:
 
 ```yaml
-- uses: peter-evans/create-pull-request@c5a7806660adbe173f04e3e038b0ccdcd758773c # v6.1.0
+- uses: peter-evans/create-pull-request@3ffccacd46053766916f087ce41d627c0b8cf2d1 # v8.1.3
 ```
 
 First-party GitHub actions (`actions/`, `github/`) may use a major-version tag:

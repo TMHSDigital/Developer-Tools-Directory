@@ -11,19 +11,21 @@ updates:
       interval: "weekly"
     ignore:
       # zod 3 -> 4 is a deliberate, manual upgrade: the MCP SDK turns these
-      # schemas into each tool's inputSchema JSON, so a major bump can change
-      # the emitted schema without failing the test suite.
+      # schemas into each tool's inputSchema JSON, and zod 4 changes it (it
+      # drops additionalProperties: false). The inputSchema test in
+      # src/__tests__ fails on such a change; update it on purpose.
       - dependency-name: "zod"
         update-types: ["version-update:semver-major"]
-      # Hold the TypeScript 5.x line; 6.x is a transitional major.
+      # TypeScript majors change compiler defaults (7.x stopped including
+      # @types/node implicitly); upgrade by hand and run the build.
       - dependency-name: "typescript"
         update-types: ["version-update:semver-major"]
       # engines is >=22 and CI runs Node 22/24; do not pull @types/node ahead
       # of the supported runtimes.
       - dependency-name: "@types/node"
         versions: [">=25"]
-      # Hold vitest 3.x. A 4.x bump rewrote the lockfile without optional
-      # esbuild platform packages, so npm ci failed. Major upgrades stay manual.
+      # vitest majors have rewritten the lockfile without optional platform
+      # packages before, breaking npm ci on other OSes; upgrade by hand.
       - dependency-name: "vitest"
         update-types: ["version-update:semver-major"]
 {% endif %}

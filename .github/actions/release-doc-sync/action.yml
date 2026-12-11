@@ -66,7 +66,7 @@ inputs:
   python-version:
     description: 'Python interpreter for the sync script.'
     required: false
-    default: '3.11'
+    default: '3.12'
   meta-repo-ref:
     description: 'git ref of TMHSDigital/Developer-Tools-Directory to use for the sync script. Empty (default) means the same ref the caller pinned in `uses:` (github.action_ref), so the action YAML and sync.py always match. If that ref cannot be determined, falls back to the floating v1 tag, never main.'
     required: false

@@ -30,7 +30,7 @@ with:
 | `previous-version` | yes | -- | Previous plugin version. Used to scope CLAUDE.md replacements so unrelated version mentions are not mangled. |
 | `repository` | no | `${{ github.repository }}` | `owner/repo` for constructing the GitHub release-notes URL in the CHANGELOG entry. |
 | `release-date` | no | today (UTC) | `YYYY-MM-DD` date stamp for the new CHANGELOG header. |
-| `python-version` | no | `3.11` | Python interpreter for the sync script. |
+| `python-version` | no | `3.12` | Python interpreter for the sync script. |
 | `meta-repo-ref` | no | empty (the `uses:` ref, else `v1`) | git ref of `TMHSDigital/Developer-Tools-Directory` to use for the sync script. |
 | `caller-path` | no | `.` | Path inside `GITHUB_WORKSPACE` that points at the caller checkout. |
 
