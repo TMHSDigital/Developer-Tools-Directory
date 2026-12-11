@@ -45,6 +45,7 @@ if __package__ in (None, ""):
         RequiredWorkflowsCheck,
         StaleCountsCheck,
         VersionSignalCheck,
+        PlaceholdersCheck,
         WorkflowContentCheck,
     )
     from drift_check.checks.required_refs import (  # type: ignore
@@ -70,6 +71,7 @@ else:
         RequiredWorkflowsCheck,
         StaleCountsCheck,
         VersionSignalCheck,
+        PlaceholdersCheck,
         WorkflowContentCheck,
     )
     from .checks.required_refs import RequiredRefsError, load_required_refs
@@ -189,6 +191,15 @@ def build_parser() -> argparse.ArgumentParser:
         help=(
             "also compare workflow files with what the scaffold renders today "
             "(opt-in, info findings only; pair with --verbose to see them)"
+        ),
+    )
+    p.add_argument(
+        "--placeholders",
+        action="store_true",
+        help=(
+            "also flag scaffold TODO placeholders left in skills, rules, "
+            "AGENTS.md and CLAUDE.md (opt-in: a fresh scaffold has them by "
+            "design; a placeholder description is a warning)"
         ),
     )
     p.add_argument(
@@ -395,7 +406,10 @@ def _expand_all_repos(meta_repo_path: Path) -> List[str]:
 
 
 def _run_checks(
-    snapshots: Sequence[RepoSnapshot], *, workflow_content: bool = False
+    snapshots: Sequence[RepoSnapshot],
+    *,
+    workflow_content: bool = False,
+    placeholders: bool = False,
 ) -> List[Finding]:
     findings: List[Finding] = []
     checks = [
@@ -407,6 +421,8 @@ def _run_checks(
     ]
     if workflow_content:
         checks.append(WorkflowContentCheck())
+    if placeholders:
+        checks.append(PlaceholdersCheck())
     for snap in snapshots:
         for check in checks:
             findings.extend(check.run(snap))
@@ -464,7 +480,9 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         print("error: every remote snapshot failed; nothing to report", file=sys.stderr)
         return 2
 
-    findings = snapshot_failures + _run_checks(snapshots, workflow_content=args.workflow_content)
+    findings = snapshot_failures + _run_checks(
+        snapshots, workflow_content=args.workflow_content, placeholders=args.placeholders
+    )
 
     if args.fix:
         touched = _apply_fixes_live(
@@ -490,7 +508,11 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                 )
             except SystemExit as exc:
                 return int(exc.code) if exc.code is not None else 2
-            findings = snapshot_failures + _run_checks(snapshots, workflow_content=args.workflow_content)
+            findings = snapshot_failures + _run_checks(
+                snapshots,
+                workflow_content=args.workflow_content,
+                placeholders=args.placeholders,
+            )
 
     if args.format == "gh-summary":
         try:

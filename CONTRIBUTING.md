@@ -195,6 +195,14 @@ python scripts/drift_check/cli.py --local /path/to/tool-repo --workflow-content 
 
 It needs Jinja2 (`pip install -r requirements.txt`) to render the scaffold.
 
+To find scaffold TODO placeholders a repo still ships (`description: TODO - describe this skill` and the like), add the opt-in placeholders check. It matches only the exact text the scaffold writes, so your own TODO notes are not flagged. A placeholder `description` is a warning, because agents read it to decide when to load a skill or rule; placeholder body text is `info`:
+
+```bash
+python scripts/drift_check/cli.py --local /path/to/tool-repo --placeholders --verbose
+```
+
+It is off by default because a freshly scaffolded repo carries these placeholders until you fill them in.
+
 ## How to Update the Scaffold
 
 ### Editing an existing template
