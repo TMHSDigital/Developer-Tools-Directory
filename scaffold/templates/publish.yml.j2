@@ -5,26 +5,72 @@ on:
     types: [published]
   workflow_dispatch: {}
 
-permissions:
-  contents: read
-  id-token: write
+permissions: {}
 
 jobs:
-  publish:
+  # Everything that runs dependency code happens here, without id-token.
+  # Install scripts are disabled and the lockfile is required, so what gets
+  # published is exactly what CI resolved and tested.
+  build:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      # Before setup-node: its npm cache also needs the lockfile, and this
+      # error is clearer than the cache step's.
+      - name: Require a committed lockfile
+        run: |
+          if [ ! -f package-lock.json ]; then
+            echo "::error::package-lock.json is missing. Run npm install and commit the lockfile before publishing."
+            exit 1
+          fi
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - run: npm run build
+      - run: npm test
+      - name: Pack the release tarball
+        id: pack
+        run: |
+          set -euo pipefail
+          file=$(npm pack --ignore-scripts --silent | tail -n 1)
+          echo "file=$file" >> "$GITHUB_OUTPUT"
+          echo "Packed $file"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: npm-package
+          path: ${{ steps.pack.outputs.file }}
+          if-no-files-found: error
+          retention-days: 7
+
+  # Holds the OIDC token permission. Installs nothing from the project and
+  # runs no project scripts: it publishes the tarball the build job made.
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          sparse-checkout: package.json
       - uses: actions/setup-node@v6
         with:
           node-version: 22
           registry-url: https://registry.npmjs.org
-          cache: ${{ hashFiles('package-lock.json') != '' && 'npm' || '' }}
-      - run: npm install -g npm@latest
-      - name: Install dependencies
-        run: |
-          if [ -f package-lock.json ]; then npm ci; else npm install; fi
-      - run: npm run build
-      - run: npm test
+      # Trusted publishing needs npm 11.5.1 or later; stay on a bounded major.
+      - run: npm install -g --ignore-scripts npm@^11.5.1
+      - uses: actions/download-artifact@v8
+        with:
+          name: npm-package
+          path: dist-package
 
       - name: Check if this version is already published
         id: pub
@@ -41,7 +87,7 @@ jobs:
 
       - name: Publish to npm
         if: steps.pub.outputs.skip == 'false'
-        run: npm publish --provenance --access public
+        run: npm publish dist-package/*.tgz --provenance --access public --ignore-scripts
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
 {% endraw %}
