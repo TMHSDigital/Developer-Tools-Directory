@@ -188,7 +188,7 @@ Open `docs/index.html` in a browser. The page embeds all its data (cards, stats,
 
 ### Release workflow
 
-`release.yml` runs on push to main and reads the `VERSION` file at the repo root. If `VERSION` is ahead of the latest git tag, it creates tag `v<VERSION>` and a GitHub Release. If `VERSION` equals the latest tag, the workflow no-ops. If `VERSION` is lower, the workflow fails. A prerelease `VERSION` (`1.21.0-rc1`) sorts below its release, is published as a GitHub prerelease, and never moves the floating `v1`/`v1.21` tags. Release notes come from release-drafter's current draft body when present, otherwise from the commit log since the previous tag. The meta-repo uses VERSION-file-driven releases; tool repos bump the version in their manifest in the PR and their `release.yml` only tags, per `standards/versioning.md`.
+`release.yml` runs on push to main and reads the `VERSION` file at the repo root. If `VERSION` is ahead of the latest git tag, it creates tag `v<VERSION>` and a GitHub Release. If `VERSION` equals the latest tag, the workflow no-ops, unless a `feat:`/`fix:` commit without `[skip version]` landed after that tag (two PRs made the same bump); then it fails and lists them, so bump `VERSION` in a follow-up PR. If `VERSION` is lower, the workflow fails. A prerelease `VERSION` (`1.21.0-rc1`) sorts below its release, is published as a GitHub prerelease, and never moves the floating `v1`/`v1.21` tags. Release notes come from release-drafter's current draft body when present, otherwise from the commit log since the previous tag. The meta-repo uses VERSION-file-driven releases; tool repos bump the version in their manifest in the PR and their `release.yml` only tags, per `standards/versioning.md`.
 
 ## Conventions
 
