@@ -143,3 +143,68 @@ def _detect_yaml_frontmatter(body: bytes) -> Optional[SignalResult]:
             malformed=version is None,
         )
     return None
+
+
+# ---------------------------------------------------------------------------
+# Writing (used by the --fix stampers, #155)
+# ---------------------------------------------------------------------------
+
+_BOM_CHAR = "﻿"
+_HTML_MARKER_LINE_RE = re.compile(r"^<!--\s*standards-version\s*:\s*\S*?\s*-->\s*$")
+_YAML_FENCE_STR_RE = re.compile(r"^---\s*$")
+_YAML_KEY_STR_RE = re.compile(r"^(standards-version\s*:\s*)(.*?)\s*$")
+
+
+def write_signal(path: Path, text: str, version: str) -> str:
+    """Return *text* with the ``standards-version`` signal set to *version*
+    at exactly the position ``detect_signal`` reads it from.
+
+    Same rules as detection, so ``detect_signal(write_signal(x))`` always
+    reports *version*:
+
+    * prose files: the marker must be line 1. A marker on line 1 is
+      replaced; otherwise a new marker line is inserted above line 1. Marker
+      text anywhere else (a prose example, an old marker on line 3) is left
+      alone.
+    * metadata files: the key lives in the first ``---`` block. An existing
+      key in that block is rewritten; otherwise the key is added as the
+      first key; a file without a block gets one. An unclosed block counts
+      as running to end of file, as in detection.
+
+    A leading BOM and the file's line endings (LF or CRLF) are preserved.
+    Raises ``ValueError`` for files that carry no signal.
+    """
+    fmt = _classify_by_name(path)
+    if fmt is None:
+        raise ValueError(f"{path} does not carry a standards-version signal")
+
+    bom = _BOM_CHAR if text.startswith(_BOM_CHAR) else ""
+    body = text[len(bom):]
+    eol = "\r\n" if "\r\n" in body else "\n"
+    lines = body.split(eol) if body else []
+
+    if fmt == "html-comment":
+        marker = f"<!-- standards-version: {version} -->"
+        if lines and _HTML_MARKER_LINE_RE.match(lines[0]):
+            lines[0] = marker
+        else:
+            lines.insert(0, marker)
+            if len(lines) == 1:
+                lines.append("")
+        return bom + eol.join(lines)
+
+    # yaml-frontmatter
+    key_line = f"standards-version: {version}"
+    if lines and _YAML_FENCE_STR_RE.match(lines[0]):
+        close = next(
+            (i for i in range(1, len(lines)) if _YAML_FENCE_STR_RE.match(lines[i])),
+            len(lines),
+        )
+        for i in range(1, close):
+            m = _YAML_KEY_STR_RE.match(lines[i])
+            if m:
+                lines[i] = m.group(1) + version
+                return bom + eol.join(lines)
+        lines.insert(1, key_line)
+        return bom + eol.join(lines)
+    return bom + eol.join(["---", key_line, "---"] + (lines or [""]))

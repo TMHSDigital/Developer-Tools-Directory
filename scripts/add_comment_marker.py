@@ -1,30 +1,21 @@
-"""Update the standards-version HTML comment marker in an agent file.
+"""Set the standards-version HTML comment marker in an agent file (AGENTS.md, CLAUDE.md).
 
 Usage: python add_comment_marker.py <file_path> <new_version>
 
-Finds a line matching ``<!-- standards-version: X.Y.Z -->`` (anywhere in the
-file, though convention is the first line) and replaces the version. When
-no marker exists one is inserted as the first line. Exits 0 on success, 1 if
-the file cannot be read.
+Thin CLI over ``drift_check.signals.write_signal``, which places the signal
+exactly where the drift checker reads it (line 1 of AGENTS.md / CLAUDE.md), keeping a leading BOM
+and the file's line endings. After writing, the file is re-read with
+``detect_signal``; if the checker would still not see the new version the
+script exits 1, so ``--fix`` never counts a file as fixed when it is not.
+Exits 0 on success, 1 on any failure.
 """
 from __future__ import annotations
 
-import re
 import sys
 from pathlib import Path
 
-
-_MARKER_RE = re.compile(r"<!--\s*standards-version\s*:\s*[^\s>]+\s*-->")
-
-
-def _update(text: str, new_version: str) -> str:
-    """Return *text* with the marker set to *new_version*, inserting the
-    marker as the first line when it is absent."""
-    new_marker = f"<!-- standards-version: {new_version} -->"
-    updated, count = _MARKER_RE.subn(lambda _m: new_marker, text, count=1)
-    if count:
-        return updated
-    return new_marker + "\n" + text
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from drift_check.signals import detect_signal, write_signal  # noqa: E402
 
 
 def main(argv: list[str]) -> int:
@@ -36,13 +27,24 @@ def main(argv: list[str]) -> int:
     new_version = argv[2]
 
     try:
-        text = path.read_text(encoding="utf-8")
-    except OSError as exc:
+        text = path.read_bytes().decode("utf-8")
+    except (OSError, UnicodeDecodeError) as exc:
         print(f"error: cannot read {path}: {exc}", file=sys.stderr)
         return 1
 
-    updated = _update(text, new_version)
-    path.write_text(updated, encoding="utf-8", newline="\n")
+    try:
+        updated = write_signal(path, text, new_version)
+    except ValueError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+
+    data = updated.encode("utf-8")
+    result = detect_signal(path, data)
+    if result is None or result.malformed or result.raw_value != new_version:
+        print(f"error: {path} would still not carry standards-version {new_version}", file=sys.stderr)
+        return 1
+
+    path.write_bytes(data)
     print(f"updated {path}")
     return 0
 
