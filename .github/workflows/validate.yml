@@ -348,13 +348,18 @@ jobs:
           fi
 
           while IFS= read -r -d $'\x1e' record; do
+            # git log puts a newline between records; drop it.
+            record="${record#$'\n'}"
             [ -z "$record" ] && continue
-            SHA="$(echo "$record" | awk -F $'\x1f' '{print $1}')"
-            SUBJECT="$(echo "$record" | awk -F $'\x1f' '{print $2}')"
-            BODY="$(echo "$record" | awk -F $'\x1f' '{print $3}')"
+            # Split with parameter expansion, not line-oriented awk, so a
+            # multi-line body is kept whole (#160).
+            SHA="${record%%$'\x1f'*}"
+            rest="${record#*$'\x1f'}"
+            SUBJECT="${rest%%$'\x1f'*}"
+            BODY="${rest#*$'\x1f'}"
 
-            # Escape hatch: commit opts out.
-            if echo "$SUBJECT $BODY" | grep -qF '[skip version]'; then
+            # Escape hatch: commit opts out anywhere in subject or body.
+            if printf '%s\n%s' "$SUBJECT" "$BODY" | grep -qF '[skip version]'; then
               echo "skip  | $SHA | $SUBJECT  (opted out with [skip version])"
               continue
             fi
