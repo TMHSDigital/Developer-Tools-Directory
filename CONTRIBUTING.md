@@ -389,6 +389,8 @@ All PRs must pass these 8 required status checks (enforced by the `main protecti
 - `CodeQL` - security scan on Python code
 - `Run drift_check tests` - `ruff check` and the full pytest suite under `tests/` on Python 3.11 to 3.13
 
+`validate.yml` also runs `Catalog browser smoke` (not required): `tests/browser/catalog_smoke.cjs` drives `docs/index.html` in headless Chromium. To run it locally: `npm install --prefix <dir> playwright@<version in validate.yml>`, `npx --prefix <dir> playwright install chromium`, then `NODE_PATH=<dir>/node_modules node tests/browser/catalog_smoke.cjs`.
+
 `release.yml`'s `Check VERSION vs latest tag` runs on every push to `main` and will fail the release if `VERSION` is behind the latest tag. It is a post-merge guard, not a PR gate, so it is not in the required-contexts list.
 
 Additional (non-required) checks run on most PRs: dependency review, release-drafter preview, Socket Security. These provide signal but do not gate merges.

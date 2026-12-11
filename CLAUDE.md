@@ -178,6 +178,7 @@ Open `docs/index.html` in a browser. The page embeds all its data (cards, stats,
 `validate.yml` runs on every PR and push to main:
 - Registry JSON syntax and schema validation
 - Docs site structure (`scripts/check_docs_site.py`: required elements, embedded JSON, one card per shown tool, no cross-origin resources, `node --check` on the inline scripts)
+- Catalog browser smoke (`tests/browser/catalog_smoke.cjs` in headless Chromium: search, filter chips, URL state, empty state and reset; not a required check)
 - Scaffold Python syntax check
 - Scaffold dry-run test (generates repo, verifies key files exist, scans for leaked business email)
 - `sync-check` job: runs `python scripts/sync_from_registry.py --check` and fails on drift
