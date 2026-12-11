@@ -6,16 +6,29 @@ CI/CD for the Developer Tools Directory meta-repo. See [`standards/ci-cd.md`](..
 
 | File | Trigger | Purpose |
 |------|---------|---------|
-| `validate.yml` | PR and push to main | Registry schema, docs existence, scaffold dry-run, sync-check, safety scan, version-bump-check |
+| `validate.yml` | PR and push to main | Registry schema, docs site structure, scaffold dry-run, sync-check, safety scan, version-bump-check, ruff and the pytest matrix (required check `Run drift_check tests`) |
 | `sync.yml` | Push to main (registry.json changes), manual | Regenerate derived artifacts and open a PR |
 | `pages.yml` | Push to main (docs/, assets/, registry.json changes) | Deploy catalog site to GitHub Pages |
-| `release.yml` | Push to main (code changes) | Release when `VERSION` is ahead of latest tag; no-op if equal; fail if lower |
+| `release.yml` | Every push to main, manual | Release when `VERSION` is ahead of latest tag; no-op if equal; fail if lower |
+| `drift-check.yml` | Push to main (checker or standards changes), PRs, weekly schedule, manual | Run the fleet drift checker via the composite action and keep the sticky drift report issue current |
+| `fleet-counts.yml` | Weekly schedule, manual | Fail when registry skill/rule/MCP-tool counts drift from the tool repos |
 | `release-drafter.yml` | PR activity and push to main | Draft release notes from PRs |
 | `catalog-refresh.yml` | Weekly schedule, manual | Rebuild the search index from fresh clones and open a PR when it changed; report GitHub About drift in the run summary |
 | `stale.yml` | Weekly schedule | Mark and close inactive issues and PRs |
 | `codeql.yml` | Push/PR to main and weekly schedule | CodeQL security scanning |
 | `dependency-review.yml` | PR to main | Audit new dependencies |
 | `label-sync.yml` | PR open/sync | Auto-label PRs by changed paths |
+
+## Composite actions
+
+Tool repos consume two composite actions from this repo, pinned to a release tag (`@v1` or `@v1.MINOR`), never `@main`:
+
+| Action | Used by | Purpose |
+|--------|---------|---------|
+| `.github/actions/drift-check` | tool repos (`mode: self`) and `drift-check.yml` (`mode: all`) | Run `scripts/drift_check`, write the summary, optionally update the sticky issue |
+| `.github/actions/release-doc-sync` | tool-repo `release.yml` | Align CHANGELOG, CLAUDE.md and ROADMAP with the released version (`standards/release-doc-sync.md`) |
+
+Both check out the checker code at the same ref as the `uses:` pin unless `meta-repo-ref` is set.
 
 ## Action pinning convention
 

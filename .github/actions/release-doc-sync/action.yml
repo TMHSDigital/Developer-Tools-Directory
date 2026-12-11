@@ -81,7 +81,7 @@ outputs:
     description: 'true if at least one doc file was modified, false if every file was already aligned or absent.'
     value: ${{ steps.run.outputs.changed }}
   files-changed:
-    description: 'Space-separated list of files modified, relative to the caller checkout. Empty when changed=false.'
+    description: 'Space-separated list of the file names modified (basenames such as CHANGELOG.md). Empty when changed=false.'
     value: ${{ steps.run.outputs.files-changed }}
   changelog-action:
     description: 'One of: inserted, updated (dated an existing "- Unreleased" heading for this version), idempotent, missing. Reflects what happened to CHANGELOG.md.'
