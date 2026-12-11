@@ -12,7 +12,7 @@ CI/CD for the Developer Tools Directory meta-repo. See [`standards/ci-cd.md`](..
 | `release.yml` | Every push to main, manual | Release when `VERSION` is ahead of latest tag; no-op if equal; fail if lower |
 | `drift-check.yml` | Push to main (checker or standards changes), PRs, weekly schedule, manual | Run the fleet drift checker via the composite action and keep the sticky drift report issue current |
 | `fleet-counts.yml` | Weekly schedule, manual | Fail when registry skill/rule/MCP-tool counts drift from the tool repos |
-| `release-drafter.yml` | PR activity and push to main | Draft release notes from PRs |
+| `release-drafter.yml` | Push to main | Draft release notes from merged PRs (labels from `label-sync.yml`) |
 | `catalog-refresh.yml` | Weekly schedule, manual | Rebuild the search index from fresh clones and open a PR when it changed; report GitHub About drift in the run summary |
 | `stale.yml` | Weekly schedule | Mark and close inactive issues and PRs |
 | `codeql.yml` | Push/PR to main and weekly schedule | CodeQL security scanning |
@@ -130,7 +130,7 @@ When a third-party action releases a new version:
 
 ## Known follow-ups
 
-- `release-drafter/release-drafter` in `release-drafter.yml` is SHA-pinned (v7.10.0). It runs under `pull_request_target` but never checks out PR code. Dependabot proposes SHA bumps.
+- `release-drafter/release-drafter` in `release-drafter.yml` is SHA-pinned (v7.11.0) and runs only on pushes to main. Dependabot proposes SHA bumps.
 - Both conventions above are enforced by `tests/test_workflow_hygiene.py` (workflows) and `tests/test_composite_action_shape.py` (composite actions).
 - `peter-evans/create-pull-request` in `sync.yml` and `catalog-refresh.yml` is SHA-pinned. Update as releases land.
 - `sync.yml` opens its PR with `secrets.SYNC_PR_TOKEN` when set. GitHub does not start `pull_request` workflows for PRs created with the default `GITHUB_TOKEN`, so without that secret the required checks never run on the sync PR. Fallback: close and reopen the PR (or push an empty commit to `chore/registry-sync`) to trigger them. To enable, add a fine-grained PAT scoped to this repo with Contents and Pull requests read/write as the `SYNC_PR_TOKEN` Actions secret.

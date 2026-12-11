@@ -10,6 +10,7 @@ jobs:
   label:
     name: Auto-label by path
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     # Fork PRs get a read-only token, so labeling cannot succeed there.
     if: github.event.pull_request.head.repo.full_name == github.repository
     permissions:
@@ -33,7 +34,7 @@ jobs:
             LABELS="$LABELS scaffold"
           fi
 
-          if echo "$FILES" | grep -q "^docs/"; then
+          if echo "$FILES" | grep -qE "^docs/|^[^/]+\.md$"; then
             LABELS="$LABELS documentation"
           fi
 
