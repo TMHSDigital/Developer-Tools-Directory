@@ -31,6 +31,7 @@ from scripts.validate_registry import COUNTED_STATUSES  # noqa: E402
 REQUIRED_IDS = (
     "card-grid", "registry-data", "search-index", "toolSearch", "searchMeta",
     "statusFilter", "stat-repos", "stat-skills", "stat-rules", "stat-mcp",
+    "emptyState", "resetFilters",
 )
 REQUIRED_FILES = (
     "docs/search-index.json", "docs/robots.txt", "docs/sitemap.xml",
