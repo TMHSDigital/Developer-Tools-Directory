@@ -646,6 +646,51 @@ def sync_index(entries: list[dict[str, Any]], check: bool, root: Path = REPO_ROO
     return html_drift or search_drift or seo_drift
 
 
+DIFF_MAX_LINES = 40
+DIFF_MAX_WIDTH = 160
+
+
+def _clip(line: str, at: int) -> str:
+    """A long line (the embedded JSON is one line) cut to a window around
+    column ``at``, where it first differs from the other side."""
+    if len(line) <= DIFF_MAX_WIDTH:
+        return line
+    start = max(0, min(at - DIFF_MAX_WIDTH // 2, len(line) - DIFF_MAX_WIDTH))
+    head = "..." if start > 0 else ""
+    tail = "..." if start + DIFF_MAX_WIDTH < len(line) else ""
+    return head + line[start:start + DIFF_MAX_WIDTH] + tail
+
+
+def drift_excerpt(current: str, new: str, name: str) -> str:
+    """A short unified diff of what the sync would change (#194): at most
+    DIFF_MAX_LINES lines, each clipped to the region that differs."""
+    import difflib
+
+    old_lines, new_lines = current.splitlines(), new.splitlines()
+    out: list[str] = []
+    matcher = difflib.SequenceMatcher(None, old_lines, new_lines, autojunk=False)
+    for tag, i1, i2, j1, j2 in matcher.get_opcodes():
+        if tag == "equal":
+            continue
+        out.append(f"@@ {name} line {i1 + 1} @@")
+        olds, news = old_lines[i1:i2], new_lines[j1:j2]
+        for k in range(max(len(olds), len(news))):
+            o = olds[k] if k < len(olds) else None
+            n = news[k] if k < len(news) else None
+            at = 0
+            if o is not None and n is not None:
+                at = next((x for x, (a, b) in enumerate(zip(o, n)) if a != b), min(len(o), len(n)))
+            if o is not None:
+                out.append("-" + _clip(o, at))
+            if n is not None:
+                out.append("+" + _clip(n, at))
+        if len(out) >= DIFF_MAX_LINES:
+            break
+    if len(out) > DIFF_MAX_LINES:
+        out = out[:DIFF_MAX_LINES] + ["... (diff truncated)"]
+    return "\n".join("    " + line for line in out)
+
+
 def write_if_changed(
     path: Path, current: str, new: str, check: bool, root: Path = REPO_ROOT
 ) -> bool:
@@ -657,6 +702,8 @@ def write_if_changed(
         rel = path
     if check:
         print(f"DRIFT: {rel} is out of sync with registry.json", file=sys.stderr)
+        print(drift_excerpt(current, new, str(rel)), file=sys.stderr)
+        print("Fix: run python scripts/sync_from_registry.py and commit the result.", file=sys.stderr)
         return True
     path.write_text(new, encoding="utf-8", newline="\n")
     print(f"updated: {rel}")
