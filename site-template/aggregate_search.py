@@ -9,7 +9,9 @@ build_site.py. Outputs a JSON search index to docs/search-index.json.
 import argparse
 import contextlib
 import json
+import os
 import shutil
+import stat
 import subprocess
 import sys
 import tempfile
@@ -156,16 +158,44 @@ def main():
 def _shallow_clone(repo: str, dest: Path) -> bool:
     """Clone ``owner/name`` at depth 1. Returns False (with a warning) on
     failure so one unreachable repo does not abort the whole index."""
-    result = subprocess.run(
-        ["git", "clone", "--quiet", "--depth", "1", f"https://github.com/{repo}.git", str(dest)],
-        capture_output=True,
-        text=True,
-        timeout=300,
-    )
+    try:
+        result = subprocess.run(
+            ["git", "clone", "--quiet", "--depth", "1", f"https://github.com/{repo}.git", str(dest)],
+            capture_output=True,
+            text=True,
+            timeout=300,
+        )
+    except (subprocess.TimeoutExpired, OSError) as exc:
+        print(f"warning: clone failed for {repo}: {exc}", file=sys.stderr)
+        return False
     if result.returncode != 0:
         print(f"warning: clone failed for {repo}: {result.stderr.strip()}", file=sys.stderr)
         return False
     return True
+
+
+# Mirrors scripts/drift_check/snapshot.py so site-template can run standalone.
+def _force_remove_readonly(func, path, _exc) -> None:
+    """Clear the permission blocking removal and retry once."""
+    try:
+        if os.name == "nt":
+            os.chmod(path, stat.S_IWRITE)
+        elif func in (os.unlink, os.rmdir):
+            # POSIX requires write and search access to the parent directory.
+            parent = Path(path).parent
+            parent.chmod(parent.stat().st_mode | stat.S_IWUSR | stat.S_IXUSR)
+        else:
+            return
+        func(path)
+    except OSError:
+        pass
+
+
+def _rmtree(path: Path) -> None:
+    if sys.version_info >= (3, 12):
+        shutil.rmtree(path, onexc=_force_remove_readonly)
+    else:
+        shutil.rmtree(path, onerror=_force_remove_readonly)
 
 
 def _run(args: argparse.Namespace, stack: contextlib.ExitStack) -> None:
@@ -193,7 +223,7 @@ def _run(args: argparse.Namespace, stack: contextlib.ExitStack) -> None:
 
     if args.clone:
         tmp_root = Path(tempfile.mkdtemp(prefix="dtd-search-"))
-        stack.callback(shutil.rmtree, tmp_root, True)
+        stack.callback(_rmtree, tmp_root)
         for tool in load_json(args.registry):
             slug = tool["slug"]
             if slug in repo_dirs:
