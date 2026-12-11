@@ -9,7 +9,9 @@ build_site.py. Outputs a JSON search index to docs/search-index.json.
 import argparse
 import contextlib
 import json
+import os
 import shutil
+import stat
 import subprocess
 import sys
 import tempfile
@@ -153,15 +155,43 @@ def main():
         _run(args, stack)
 
 
+CLONE_TIMEOUT_SECONDS = 300
+
+
+def _remove_readonly(func, path, _exc) -> None:
+    """rmtree error hook: git pack files are read-only on Windows, so clear
+    the bit and retry once (same approach as drift_check.snapshot)."""
+    try:
+        os.chmod(path, stat.S_IWRITE)
+        func(path)
+    except OSError:
+        pass
+
+
+def _rmtree(path: Path) -> None:
+    if sys.version_info >= (3, 12):
+        shutil.rmtree(path, onexc=_remove_readonly)
+    else:  # pragma: no cover - older interpreters
+        shutil.rmtree(path, onerror=_remove_readonly)
+
+
 def _shallow_clone(repo: str, dest: Path) -> bool:
     """Clone ``owner/name`` at depth 1. Returns False (with a warning) on
-    failure so one unreachable repo does not abort the whole index."""
-    result = subprocess.run(
-        ["git", "clone", "--quiet", "--depth", "1", f"https://github.com/{repo}.git", str(dest)],
-        capture_output=True,
-        text=True,
-        timeout=300,
-    )
+    failure, including a timeout or a missing git, so one unreachable repo
+    does not abort the whole index."""
+    try:
+        result = subprocess.run(
+            ["git", "clone", "--quiet", "--depth", "1", f"https://github.com/{repo}.git", str(dest)],
+            capture_output=True,
+            text=True,
+            timeout=CLONE_TIMEOUT_SECONDS,
+        )
+    except subprocess.TimeoutExpired:
+        print(f"warning: clone timed out after {CLONE_TIMEOUT_SECONDS}s for {repo}", file=sys.stderr)
+        return False
+    except OSError as exc:
+        print(f"warning: clone could not start for {repo}: {exc}", file=sys.stderr)
+        return False
     if result.returncode != 0:
         print(f"warning: clone failed for {repo}: {result.stderr.strip()}", file=sys.stderr)
         return False
@@ -193,7 +223,7 @@ def _run(args: argparse.Namespace, stack: contextlib.ExitStack) -> None:
 
     if args.clone:
         tmp_root = Path(tempfile.mkdtemp(prefix="dtd-search-"))
-        stack.callback(shutil.rmtree, tmp_root, True)
+        stack.callback(_rmtree, tmp_root)
         for tool in load_json(args.registry):
             slug = tool["slug"]
             if slug in repo_dirs:
