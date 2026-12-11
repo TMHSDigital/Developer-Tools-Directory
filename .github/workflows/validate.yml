@@ -380,20 +380,46 @@ jobs:
           echo "::error::feat: or fix: commits require a VERSION bump. Update VERSION and commit before merging. Use '[skip version]' in the commit subject or body to opt out for workflow-only changes."
           exit 1
 
-  test-drift-check:
+  test-matrix:
     permissions:
       contents: read
-    name: Run drift_check tests
+    name: Tests (Python ${{ matrix.python }})
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # 3.11 is the default of both composite actions every fleet repo
+        # consumes (#165); 3.12 is what this repo's workflows use.
+        python: ["3.11", "3.12", "3.13"]
     steps:
       - uses: actions/checkout@v7
 
       - uses: actions/setup-python@v7
         with:
-          python-version: "3.12"
+          python-version: ${{ matrix.python }}
 
       - name: Install test dependencies
         run: pip install -r requirements-test.txt
 
-      - name: Run drift_check tests
-        run: pytest tests/ -v
+      - name: Run tests
+        env:
+          # tests/conftest.py fails the run if PyYAML or Jinja2 is missing,
+          # instead of letting importorskip silently drop whole modules.
+          DTD_REQUIRE_TEST_DEPS: "1"
+        run: pytest tests/ -v -rs
+
+  # Keeps the required status check name "Run drift_check tests": passes
+  # only when every matrix leg passed.
+  test-drift-check:
+    permissions: {}
+    name: Run drift_check tests
+    if: always()
+    needs: test-matrix
+    runs-on: ubuntu-latest
+    steps:
+      - name: All Python versions passed
+        env:
+          RESULT: ${{ needs.test-matrix.result }}
+        run: |
+          echo "test-matrix: $RESULT"
+          [ "$RESULT" = "success" ]
