@@ -82,6 +82,9 @@ jobs:
       - name: Validate skill frontmatter
         run: |
           for dir in skills/*/; do
+            # No skills/ dir (the default --skills 0): bash leaves the glob
+            # literal, so skip it instead of failing on "skills/*/".
+            [ -d "$dir" ] || continue
             skill_file="$dir/SKILL.md"
             if [ ! -f "$skill_file" ]; then
               echo "FAIL: Missing SKILL.md in $dir"

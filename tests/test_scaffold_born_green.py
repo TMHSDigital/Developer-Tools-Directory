@@ -25,6 +25,7 @@ Run directly or with pytest::
 from __future__ import annotations
 
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -411,6 +412,37 @@ def test_registration_round_trips(tmp_path, label):
 
     drift = sync_all(root, check=True)
     assert drift is False, "catalog is not sync-clean after registration"
+
+
+# Born green means the generated repo's own CI passes on first push, not only
+# the drift checker. Run every shell step of the generated validate.yml
+# against the render (#205: the empty plugin failed its skill check).
+_PLUGIN_LABELS = [label for label, case in _CASES.items() if case["type"] == "cursor-plugin"]
+
+
+@pytest.mark.parametrize("label", _PLUGIN_LABELS)
+def test_generated_validate_workflow_passes_on_render(rendered, label):
+    yaml = pytest.importorskip("yaml")
+    bash = shutil.which("bash")
+    if not bash or not shutil.which("python3"):
+        pytest.skip("bash and python3 are needed to run generated workflow steps")
+    repo = rendered[label]
+    wf = yaml.safe_load((repo / ".github" / "workflows" / "validate.yml").read_text(encoding="utf-8"))
+    env = {**os.environ, "LC_ALL": "C.UTF-8"}
+    ran = 0
+    for job_name, job in wf["jobs"].items():
+        for step in job.get("steps") or []:
+            script = step.get("run")
+            if not script:
+                continue
+            proc = subprocess.run([bash, "-e", "-c", script], cwd=repo, env=env,
+                                  capture_output=True, text=True)
+            ran += 1
+            assert proc.returncode == 0, (
+                f"{label}: {job_name} / {step.get('name')} failed (rc={proc.returncode}):\n"
+                f"{proc.stdout}\n{proc.stderr}"
+            )
+    assert ran, "no shell steps found in the generated validate.yml"
 
 
 if __name__ == "__main__":
