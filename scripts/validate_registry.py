@@ -92,7 +92,8 @@ def json_schema() -> dict[str, Any]:
     props["topics"]["items"] = {"type": "string"}
     props["repo"]["pattern"] = "^[^/]+/[^/]+$"
     props["homepage"]["pattern"] = "^(https://.*)?$"
-    props["npm"]["pattern"] = "^" + NPM_SCOPE
+    # At least one character after the scope: "@tmhs/" alone names no package (#276).
+    props["npm"]["pattern"] = "^" + NPM_SCOPE + "."
     props["category"]["description"] = "Catalog filter chip; defaults to %s." % DEFAULT_CATEGORY
     props["status"]["description"] = "Lifecycle status (standards/lifecycle.md)."
 
@@ -212,6 +213,8 @@ def validate(data: Any) -> list[str]:
         npm = tool.get("npm")
         if "npm" in tool and isinstance(npm, str) and not npm.startswith(NPM_SCOPE):
             errors.append("%s: npm package must use the %s scope" % (label, NPM_SCOPE))
+        elif npm == NPM_SCOPE:
+            errors.append("%s: npm must name a package after the %s scope" % (label, NPM_SCOPE))
 
         archetype = tool.get("archetype")
         if "archetype" in tool:

@@ -107,7 +107,7 @@
       },
       "npm": {
         "type": "string",
-        "pattern": "^@tmhs/"
+        "pattern": "^@tmhs/."
       },
       "archetype": {
         "type": "string",
