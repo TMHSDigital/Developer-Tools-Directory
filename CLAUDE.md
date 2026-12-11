@@ -25,6 +25,7 @@ Developer-Tools-Directory/
     sync_from_registry.py    # Regenerates README, CLAUDE.md, and the docs site from the registry
     validate_registry.py     # registry.json schema and consistency checks (CI + tests)
     check_fleet_about.py     # Report-only: GitHub About drift vs registry across the fleet
+    register_tool.py         # Build (or --write) a registry entry from an existing repo
   site-template/
     build_site.py            # Builds GitHub Pages for tool repos from their metadata
     template.html.j2         # Shared HTML template with configurable branding

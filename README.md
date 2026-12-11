@@ -238,7 +238,7 @@ Developer-Tools-Directory/
     fonts/                 Self-hosted Inter + JetBrains Mono woff2
     SETUP-PROMPT.md        Copy-paste prompt for applying template to a repo
   scripts/                 sync_from_registry.py, validate_registry.py, check_fleet_about.py,
-                           drift_check/ (fleet drift checker), release_doc_sync/
+                           register_tool.py, drift_check/ (fleet drift checker), release_doc_sync/
   standards/               Convention documentation (index in standards/README.md)
   tests/                   pytest suite (pip install -r requirements-test.txt && python -m pytest)
   registry.json            Tool registry (source of truth)

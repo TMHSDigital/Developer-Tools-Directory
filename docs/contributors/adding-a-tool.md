@@ -92,7 +92,7 @@ Back in your Developer-Tools-Directory checkout:
 git checkout -b feat/register-cloudflare
 ```
 
-The scaffold already appended an entry for the tool to `registry.json` in Step 1. Update it now that the tool has real content: counts, topics, status, and category. It should look like this (there is intentionally no `version` field; the catalog tracks tools by repo and homepage):
+The scaffold already appended an entry for the tool to `registry.json` in Step 1. Update it now that the tool has real content: counts, topics, status, and category. To see the values measured from the repo, run `python scripts/register_tool.py --repo TMHSDigital/cloudflare-developer-tools --category infrastructure`: it prints a complete entry (counts, topics, homepage, license) without changing anything. For a repo that was not scaffolded here, add `--write` to append the entry and run the sync in one step. It should look like this (there is intentionally no `version` field; the catalog tracks tools by repo and homepage):
 
 ```json
 {
