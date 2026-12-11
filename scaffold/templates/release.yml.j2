@@ -48,6 +48,38 @@ jobs:
             echo "skip=false" >> "$GITHUB_OUTPUT"
           fi
 
+      # Two PRs can make the same version bump: the first releases and the
+      # second lands under the existing tag, so its feat/fix would ship in no
+      # release. Fail instead and list the commits. "[skip version]" in a
+      # commit's subject or body opts it out (workflow-only changes).
+      - name: Fail if a feat or fix landed under the released version
+        if: steps.check.outputs.skip == 'true'
+        env:
+          VERSION: ${{ steps.ver.outputs.version }}
+        run: |
+          set -euo pipefail
+          UNRELEASED=""
+          while IFS= read -r -d $'\x1e' record; do
+            record="${record#$'\n'}"
+            [ -z "$record" ] && continue
+            SHA="${record%%$'\x1f'*}"
+            rest="${record#*$'\x1f'}"
+            SUBJECT="${rest%%$'\x1f'*}"
+            BODY="${rest#*$'\x1f'}"
+            if printf '%s\n%s' "$SUBJECT" "$BODY" | grep -qF '[skip version]'; then
+              continue
+            fi
+            if printf '%s\n' "$SUBJECT" | grep -qiE '^(feat|fix)(\([^)]*\))?!?:'; then
+              UNRELEASED+="  ${SHA:0:7} $SUBJECT"$'\n'
+            fi
+          done < <(git log "v${VERSION}..HEAD" --pretty=format:'%H%x1f%s%x1f%b%x1e')
+          if [ -n "$UNRELEASED" ]; then
+            echo "::error::v${VERSION} is already released, but these feat/fix commits landed after it and are in no release. Bump the version in a follow-up PR to release them:"
+            printf '%s' "$UNRELEASED"
+            exit 1
+          fi
+          echo "No feat/fix commits since v${VERSION}; nothing to release."
+
       - name: Tag and release
         if: steps.check.outputs.skip == 'false'
         env:

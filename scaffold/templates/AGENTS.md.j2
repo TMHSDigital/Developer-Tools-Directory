@@ -62,7 +62,7 @@ Checks:
 
 ### `release.yml` (runs on push to main)
 
-Reads the version from `.cursor-plugin/plugin.json` and, if there is no matching tag yet, pushes the `v<version>` tag (plus the floating `vMAJOR` and `vMAJOR.MINOR` tags) and creates a GitHub Release. It only pushes tags and never writes to `main`; bump the version in your PR.
+Reads the version from `.cursor-plugin/plugin.json` and, if there is no matching tag yet, pushes the `v<version>` tag (plus the floating `vMAJOR` and `vMAJOR.MINOR` tags) and creates a GitHub Release. It only pushes tags and never writes to `main`; bump the version in your PR. If the tag already exists but a `feat:` or `fix:` without `[skip version]` landed after it, the run fails so that change is not left out of every release.
 
 ### `pages.yml` (deploys docs/ to GitHub Pages)
 
@@ -81,7 +81,7 @@ Builds and runs the test suite on Node 22 and 24:
 
 ### `release.yml` (runs on push to main)
 
-Reads the version from `package.json` and, if there is no matching tag yet, pushes the `v<version>` tag (plus the floating `vMAJOR` and `vMAJOR.MINOR` tags), creates a GitHub Release{% if not deployed_service %}, and dispatches `publish.yml`{% endif %}. It only pushes tags and never writes to `main`; bump the version in your PR.
+Reads the version from `package.json` and, if there is no matching tag yet, pushes the `v<version>` tag (plus the floating `vMAJOR` and `vMAJOR.MINOR` tags), creates a GitHub Release{% if not deployed_service %}, and dispatches `publish.yml`{% endif %}. It only pushes tags and never writes to `main`; bump the version in your PR. If the tag already exists but a `feat:` or `fix:` without `[skip version]` landed after it, the run fails so that change is not left out of every release.
 {% if deployed_service %}
 
 This is a deployed-service archetype: there is no npm package and no `publish.yml`. Deploy the tagged release with your hosting pipeline.
