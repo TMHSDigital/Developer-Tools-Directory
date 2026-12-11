@@ -171,6 +171,9 @@ class RepoSnapshot:
     # JSON, unknown value); when set, no required-workflow exemption applies.
     archetype: Optional[str] = None
     archetype_error: Optional[str] = None
+    # Text of each workflow file, keyed by filename (same keys as
+    # present_workflows). Read by the opt-in workflow-content check.
+    workflow_texts: Mapping[str, str] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
