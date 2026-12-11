@@ -28,10 +28,16 @@ BACKSLASH = chr(92)
 # ``@mcp.tool()`` on a function; TypeScript servers call
 # ``server.tool("name", ...)`` or ``server.registerTool("name", ...)``.
 _PY_TOOL_RE = re.compile(
-    r"@\w+\.tool\((?P<args>[^)]*)\)\s*(?:async\s+)?def\s+(?P<fn>\w+)"
+    # Decorator arguments may nest one level of parentheses, e.g.
+    # @mcp.tool(annotations=ToolAnnotations(readOnlyHint=True)); a bare
+    # @mcp.tool without parentheses also registers a tool.
+    r"@\w+\.tool(?:\((?P<args>(?:[^()]|\([^()]*\))*)\))?\s*(?:async\s+)?def\s+(?P<fn>\w+)"
 )
 _PY_NAME_ARG_RE = re.compile(r"name\s*=\s*['\"]([^'\"]+)['\"]")
 _TS_TOOL_RE = re.compile(r"\.(?:registerTool|tool)\(\s*['\"]([A-Za-z0-9_.-]+)['\"]")
+# registerTool(TOOL, ...) where the same file declares const TOOL = "name".
+_TS_TOOL_IDENT_RE = re.compile(r"\.(?:registerTool|tool)\(\s*([A-Za-z_][A-Za-z0-9_]*)\s*,")
+_TS_CONST_RE = re.compile(r"\bconst\s+([A-Za-z_][A-Za-z0-9_]*)\s*=\s*['\"]([A-Za-z0-9_.-]+)['\"]")
 _SKIP_DIRS = {"node_modules", "dist", "build", ".git", "tests", "test", "__tests__"}
 
 
@@ -52,13 +58,15 @@ def scan_source_tool_names(repo_root: Path) -> list[str]:
         for path in _iter_sources(py_root, ".py"):
             text = path.read_text(encoding="utf-8", errors="replace")
             for m in _PY_TOOL_RE.finditer(text):
-                explicit = _PY_NAME_ARG_RE.search(m.group("args"))
+                explicit = _PY_NAME_ARG_RE.search(m.group("args") or "")
                 names.add(explicit.group(1) if explicit else m.group("fn"))
     for ts_root in (repo_root / "src", repo_root / "mcp-server" / "src"):
         if ts_root.is_dir():
             for path in _iter_sources(ts_root, ".ts"):
                 text = path.read_text(encoding="utf-8", errors="replace")
                 names.update(_TS_TOOL_RE.findall(text))
+                consts = dict(_TS_CONST_RE.findall(text))
+                names.update(consts[i] for i in _TS_TOOL_IDENT_RE.findall(text) if i in consts)
     return sorted(names)
 
 
@@ -115,6 +123,62 @@ def build_index(
     return index
 
 
+COUNT_FIELDS = ("skills", "rules", "mcpTools")
+
+
+def _checkable_fields(repo_root: Path) -> tuple[str, ...]:
+    """Skills and rules are always counted from the checkout. MCP tools are
+    only authoritative when the repo declares them in mcp-tools.json; the
+    source scan is a best-effort fallback for search and can miss tools
+    registered through computed names."""
+    if load_mcp_tools(repo_root):
+        return COUNT_FIELDS
+    return ("skills", "rules")
+
+
+def count_mismatches(registry: list[dict], index: list[dict], repo_dirs: dict[str, Path]) -> list[str]:
+    """Registry counts that disagree with what a real checkout contains.
+
+    Only slugs with a checkout in *repo_dirs* are compared: an index entry
+    carried over from a previous run says nothing about the repo today.
+    """
+    by_slug = {e["slug"]: e for e in index}
+    problems = []
+    for tool in registry:
+        slug = tool.get("slug", "")
+        root = repo_dirs.get(slug)
+        if root is None or not root.is_dir() or slug not in by_slug:
+            continue
+        for field in _checkable_fields(root):
+            actual = len(by_slug[slug][field])
+            if tool.get(field) != actual:
+                problems.append(f"{slug}: {field} is {tool.get(field)} in registry.json, repo has {actual}")
+    return problems
+
+
+def write_counts(registry_path: Path, index: list[dict], repo_dirs: dict[str, Path]) -> int:
+    """Set registry counts of scanned repos to the scanned list lengths (MCP
+    tools only where mcp-tools.json exists). Returns fields changed."""
+    registry = load_json(registry_path)
+    by_slug = {e["slug"]: e for e in index}
+    changed = 0
+    for tool in registry:
+        slug = tool.get("slug", "")
+        root = repo_dirs.get(slug)
+        if root is None or not root.is_dir() or slug not in by_slug:
+            continue
+        for field in _checkable_fields(root):
+            actual = len(by_slug[slug][field])
+            if tool.get(field) != actual:
+                tool[field] = actual
+                changed += 1
+    if changed:
+        registry_path.write_text(
+            json.dumps(registry, indent=2, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n"
+        )
+    return changed
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
@@ -150,9 +214,22 @@ def main():
             "current index without a local fleet checkout."
         ),
     )
+    parser.add_argument(
+        "--check-counts",
+        action="store_true",
+        help=(
+            "exit 1 when a scanned repo's skill/rule/MCP-tool count differs from "
+            "registry.json (only repos with a real checkout are compared)"
+        ),
+    )
+    parser.add_argument(
+        "--write-counts",
+        action="store_true",
+        help="update registry.json counts for scanned repos (then run scripts/sync_from_registry.py)",
+    )
     args = parser.parse_args()
     with contextlib.ExitStack() as stack:
-        _run(args, stack)
+        sys.exit(_run(args, stack))
 
 
 CLONE_TIMEOUT_SECONDS = 300
@@ -198,7 +275,7 @@ def _shallow_clone(repo: str, dest: Path) -> bool:
     return True
 
 
-def _run(args: argparse.Namespace, stack: contextlib.ExitStack) -> None:
+def _run(args: argparse.Namespace, stack: contextlib.ExitStack) -> int:
 
     repo_dirs: dict[str, Path] = {}
 
@@ -242,6 +319,8 @@ def _run(args: argparse.Namespace, stack: contextlib.ExitStack) -> None:
             existing = {}
 
     index = build_index(args.registry, repo_dirs, existing)
+    scanned = {slug for slug, path in repo_dirs.items() if path.is_dir()}
+    no_manifest = sorted(s for s in scanned if not load_mcp_tools(repo_dirs[s]))
 
     args.out.parent.mkdir(parents=True, exist_ok=True)
     # Same serialization as scripts/sync_from_registry.py (script-safe JSON
@@ -255,6 +334,19 @@ def _run(args: argparse.Namespace, stack: contextlib.ExitStack) -> None:
     total_rules = sum(len(e["rules"]) for e in index)
     total_mcp = sum(len(e["mcpTools"]) for e in index)
     print(f"Wrote {args.out} ({len(index)} tools, {total_skills} skills, {total_rules} rules, {total_mcp} MCP tools)")
+
+    if args.write_counts:
+        changed = write_counts(args.registry, index, repo_dirs)
+        print(f"Updated {changed} count field(s) in {args.registry}; run scripts/sync_from_registry.py")
+    if args.check_counts:
+        problems = count_mismatches(load_json(args.registry), index, repo_dirs)
+        for line in problems:
+            print(f"::error::{line}", file=sys.stderr)
+        if no_manifest:
+            print("mcpTools not checked (no mcp-tools.json): " + ", ".join(no_manifest))
+        print(f"Count check: {len(scanned)} repo(s) compared, {len(problems)} mismatch(es)")
+        return 1 if problems else 0
+    return 0
 
 
 if __name__ == "__main__":

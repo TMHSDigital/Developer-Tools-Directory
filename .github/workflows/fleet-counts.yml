@@ -1,0 +1,48 @@
+name: Fleet counts
+
+# Weekly check that the skills, rules and MCP-tool counts in registry.json
+# match the tool repos (#159). Clones every registry repo at depth 1 (all
+# public, so no token) and fails when a count drifts. MCP tools are compared
+# only for repos that declare them in mcp-tools.json.
+#
+# To fix a failure: python site-template/aggregate_search.py --clone
+#   --out "$TMP/index.json" --write-counts, then
+#   python scripts/sync_from_registry.py, and open a PR.
+
+on:
+  schedule:
+    # Mondays 14:00 UTC, an hour after the drift check.
+    - cron: '0 14 * * 1'
+  workflow_dispatch: {}
+
+permissions: {}
+
+concurrency:
+  group: fleet-counts
+  cancel-in-progress: true
+
+jobs:
+  check-counts:
+    name: Registry counts match the repos
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: pip install -r site-template/requirements.txt
+
+      - name: Compare registry counts with fresh clones
+        run: |
+          python site-template/aggregate_search.py \
+            --clone \
+            --out "$RUNNER_TEMP/search-index.json" \
+            --check-counts
