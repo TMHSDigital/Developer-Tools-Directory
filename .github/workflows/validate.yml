@@ -191,9 +191,16 @@ jobs:
           grep -q 'tag -f "v\$major"' /tmp/scaffold-test/ci-test-plugin/.github/workflows/release.yml \
             || { echo "::error::release.yml missing floating major tag automation"; exit 1; }
 
-          # label-sync uses self-healing per-label gh label create --force
-          grep -q 'gh label create.*--force' /tmp/scaffold-test/ci-test-plugin/.github/workflows/label-sync.yml \
-            || { echo "::error::label-sync.yml missing self-healing label create"; exit 1; }
+          # label-sync matches the meta-repo's hardened workflow (#187): it
+          # skips fork PRs, creates a label only when missing, and passes the
+          # PR number through env rather than expanding it in run:.
+          LS=/tmp/scaffold-test/ci-test-plugin/.github/workflows/label-sync.yml
+          grep -q 'head.repo.full_name == github.repository' "$LS" \
+            || { echo "::error::label-sync.yml has no fork guard"; exit 1; }
+          grep -q 'grep -qx "$label"' "$LS" \
+            || { echo "::error::label-sync.yml must create labels only when missing"; exit 1; }
+          ! grep -q -- '--force' "$LS" \
+            || { echo "::error::label-sync.yml must not overwrite existing labels"; exit 1; }
 
           # dependabot has github-actions ecosystem
           grep -q 'package-ecosystem: "github-actions"' /tmp/scaffold-test/ci-test-plugin/.github/dependabot.yml \
