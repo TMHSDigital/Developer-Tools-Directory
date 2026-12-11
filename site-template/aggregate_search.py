@@ -75,17 +75,22 @@ def scan_source_tool_names(repo_root: Path) -> list[str]:
 
 @functools.lru_cache(maxsize=None)
 def _read_mcp_tools_cached(repo_root: str) -> "tuple[dict, ...] | None":
+    path = Path(repo_root) / "mcp-tools.json"
     try:
-        return tuple(load_mcp_tools(Path(repo_root)))
+        tools = tuple(load_mcp_tools(Path(repo_root)))
     except (ValueError, OSError) as exc:
         # One hand-edited or truncated file must not abort the refresh or
         # the count check for the whole fleet (#267).
+        print(f"warning: {path} is not valid JSON ({exc}); skipping its tool names", file=sys.stderr)
+        return None
+    # Valid JSON in the wrong shape is just as fatal downstream (#273).
+    if not all(isinstance(t, dict) and isinstance(t.get("name"), str) and t["name"] for t in tools):
         print(
-            f"warning: {Path(repo_root) / 'mcp-tools.json'} is not valid JSON ({exc}); "
-            "skipping its tool names",
+            f"warning: {path} has an entry that is not an object with a name; skipping its tool names",
             file=sys.stderr,
         )
         return None
+    return tools
 
 
 def read_mcp_tools(repo_root: Path) -> "list[dict] | None":
