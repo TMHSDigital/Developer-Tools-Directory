@@ -143,6 +143,14 @@ For local runs:
 python scripts/drift_check/cli.py --local /path/to/tool-repo
 ```
 
+To see which repos still carry an older copy of a scaffold workflow (for example while rolling a template fix out to the fleet), add the opt-in workflow-content check. It compares each workflow with what the scaffold renders today, ignoring comments and version pins, and reports `info` findings only, so it never fails CI:
+
+```bash
+python scripts/drift_check/cli.py --local /path/to/tool-repo --workflow-content --verbose
+```
+
+It needs Jinja2 (`pip install -r requirements.txt`) to render the scaffold.
+
 ## How to Update the Scaffold
 
 ### Editing an existing template

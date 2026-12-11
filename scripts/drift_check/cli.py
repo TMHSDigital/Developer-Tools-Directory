@@ -45,6 +45,7 @@ if __package__ in (None, ""):
         RequiredWorkflowsCheck,
         StaleCountsCheck,
         VersionSignalCheck,
+        WorkflowContentCheck,
     )
     from drift_check.checks.required_refs import (  # type: ignore
         RequiredRefsError,
@@ -68,6 +69,7 @@ else:
         RequiredWorkflowsCheck,
         StaleCountsCheck,
         VersionSignalCheck,
+        WorkflowContentCheck,
     )
     from .checks.required_refs import RequiredRefsError, load_required_refs
     from .config import ConfigError, load_config
@@ -175,6 +177,14 @@ def build_parser() -> argparse.ArgumentParser:
         "--output",
         default="-",
         help="output path, or '-' for stdout (default: -)",
+    )
+    p.add_argument(
+        "--workflow-content",
+        action="store_true",
+        help=(
+            "also compare workflow files with what the scaffold renders today "
+            "(opt-in, info findings only; pair with --verbose to see them)"
+        ),
     )
     p.add_argument(
         "--verbose",
@@ -327,15 +337,19 @@ def _expand_all_repos(meta_repo_path: Path) -> List[str]:
 RETIRED_STATUSES = frozenset({"deprecated", "archived"})
 
 
-def _run_checks(snapshots: Sequence[RepoSnapshot]) -> List[Finding]:
+def _run_checks(
+    snapshots: Sequence[RepoSnapshot], *, workflow_content: bool = False
+) -> List[Finding]:
     findings: List[Finding] = []
-    checks = (
+    checks = [
         VersionSignalCheck(),
         BrokenRefsCheck(),
         RequiredRefsCheck(),
         RequiredWorkflowsCheck(),
         StaleCountsCheck(),
-    )
+    ]
+    if workflow_content:
+        checks.append(WorkflowContentCheck())
     for snap in snapshots:
         for check in checks:
             findings.extend(check.run(snap))
@@ -388,7 +402,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     except SystemExit as exc:
         return int(exc.code) if exc.code is not None else 2
 
-    findings = _run_checks(snapshots)
+    findings = _run_checks(snapshots, workflow_content=args.workflow_content)
 
     if args.fix:
         touched = _apply_fixes_live(
@@ -412,7 +426,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                 )
             except SystemExit as exc:
                 return int(exc.code) if exc.code is not None else 2
-            findings = _run_checks(snapshots)
+            findings = _run_checks(snapshots, workflow_content=args.workflow_content)
 
     if args.format == "gh-summary":
         try:
