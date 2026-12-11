@@ -89,6 +89,31 @@ jobs:
           fi
 
           if [ "$VERSION" = "$LATEST_VERSION" ]; then
+            # Two PRs can make the same VERSION bump; each passes the bump
+            # check against its own base, the first one releases, and the
+            # second lands under an existing tag. Fail loudly instead of
+            # shipping its feat/fix in no release (#282). Same rules as the
+            # validate.yml bump check: [skip version] anywhere opts out.
+            UNRELEASED=""
+            while IFS= read -r -d $'\x1e' record; do
+              record="${record#$'\n'}"
+              [ -z "$record" ] && continue
+              SHA="${record%%$'\x1f'*}"
+              rest="${record#*$'\x1f'}"
+              SUBJECT="${rest%%$'\x1f'*}"
+              BODY="${rest#*$'\x1f'}"
+              if printf '%s\n%s' "$SUBJECT" "$BODY" | grep -qF '[skip version]'; then
+                continue
+              fi
+              if printf '%s\n' "$SUBJECT" | grep -qiE '^(feat|fix)(\([^)]*\))?!?:'; then
+                UNRELEASED+="  ${SHA:0:7} $SUBJECT"$'\n'
+              fi
+            done < <(git log "${LATEST_TAG}..HEAD" --pretty=format:'%H%x1f%s%x1f%b%x1e')
+            if [ -n "$UNRELEASED" ]; then
+              echo "::error::VERSION ($VERSION) is already released as $LATEST_TAG, but these feat/fix commits landed after it and are in no release. Bump VERSION in a follow-up PR to release them:"
+              printf '%s' "$UNRELEASED"
+              exit 1
+            fi
             echo "VERSION matches latest tag. No release needed."
             {
               echo "should-release=false"
