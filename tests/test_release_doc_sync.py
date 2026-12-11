@@ -720,17 +720,21 @@ class TestCompositeAction:
         ):
             assert key in outputs, f"missing output: {key}"
 
-    def test_meta_repo_ref_default_is_floating_major(self, action_doc):
-        """DTD#14: the meta-repo-ref default must be a floating MAJOR tag
-        (v1, v2, ...), never a hardcoded MINOR (v1.0) or PATCH. The major
-        train is auto-maintained by release.yml on every release, so a
-        consumer that does not override the input tracks the latest patch
-        instead of pinning to whatever minor was current when the action
-        last shipped. Defending the default keeps tool-repo PRs from
-        accidentally consuming @main or a stale minor."""
-        assert re.fullmatch(
-            r"v\d+", action_doc["inputs"]["meta-repo-ref"]["default"]
-        ), "meta-repo-ref default must be a floating major tag (v1, v2, ...)"
+    def test_script_ref_follows_the_action_pin(self, action_doc):
+        """#150: sync.py must come from the same ref as action.yml, or a
+        newer YAML can call an older script with flags it does not know.
+        meta-repo-ref defaults to empty; the resolve step uses the input,
+        else github.action_ref, else a floating MAJOR tag (DTD#14 guard:
+        never a hardcoded MINOR and never main)."""
+        assert action_doc["inputs"]["meta-repo-ref"]["default"] == ""
+        steps = action_doc["runs"]["steps"]
+        resolve = next(s for s in steps if s.get("id") == "ref")
+        assert resolve["env"]["ACTION_REF"] == "${{ github.action_ref }}"
+        fallback = re.search(r'ref="(v[^"]*)"', resolve["run"])
+        assert fallback and re.fullmatch(r"v\d+", fallback.group(1))
+        checkout = next(s for s in steps if "actions/checkout" in s.get("uses", ""))
+        assert checkout["with"]["ref"] == "${{ steps.ref.outputs.ref }}"
+        assert checkout["with"]["persist-credentials"] is False
 
     def test_steps_follow_drift_check_pattern(self, action_doc):
         """Composite must check out the meta-repo at the pinned ref into a

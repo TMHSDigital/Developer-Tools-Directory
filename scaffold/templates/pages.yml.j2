@@ -35,14 +35,18 @@ jobs:
         uses: actions/checkout@v7
         with:
           repository: TMHSDigital/Developer-Tools-Directory
+          # Pinned to the meta minor tag, not main, so a meta commit cannot
+          # change every fleet site deploy.
+          ref: v{{ meta_major }}.{{ meta_minor }}
           sparse-checkout: site-template
           path: _template
+          persist-credentials: false
 
       - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
 
-      - run: pip install Jinja2
+      - run: pip install -r _template/site-template/requirements.txt
 
       - name: Build site
         run: python _template/site-template/build_site.py --repo-root . --out docs

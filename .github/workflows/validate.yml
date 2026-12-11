@@ -159,13 +159,17 @@ jobs:
           grep -q "drift-check@v${META_MAJOR}.${META_MINOR}" /tmp/scaffold-test/ci-test-plugin/.github/workflows/drift-check.yml \
             || { echo "::error::drift-check.yml not pinned to derived @v${META_MAJOR}.${META_MINOR}"; exit 1; }
 
-          # release.yml consumes release-doc-sync@vMAJOR (derived from meta VERSION)
-          grep -q "release-doc-sync@v${META_MAJOR}" /tmp/scaffold-test/ci-test-plugin/.github/workflows/release.yml \
-            || { echo "::error::release.yml does not consume derived release-doc-sync@v${META_MAJOR}"; exit 1; }
+          # drift-check checker code pinned to the same ref as the action (#150)
+          grep -q "meta-repo-ref: v${META_MAJOR}.${META_MINOR}$" /tmp/scaffold-test/ci-test-plugin/.github/workflows/drift-check.yml \
+            || { echo "::error::drift-check.yml meta-repo-ref does not match its @v${META_MAJOR}.${META_MINOR} pin"; exit 1; }
 
-          # release.yml pins release-doc-sync meta-repo-ref to the full meta release tag
-          grep -q "meta-repo-ref: v${META_MAJOR}.${META_MINOR}.${META_PATCH}" /tmp/scaffold-test/ci-test-plugin/.github/workflows/release.yml \
-            || { echo "::error::release.yml meta-repo-ref not pinned to derived v${META_MAJOR}.${META_MINOR}.${META_PATCH}"; exit 1; }
+          # release.yml consumes release-doc-sync@vMAJOR.MINOR (derived from meta VERSION)
+          grep -q "release-doc-sync@v${META_MAJOR}.${META_MINOR}$" /tmp/scaffold-test/ci-test-plugin/.github/workflows/release.yml \
+            || { echo "::error::release.yml does not consume derived release-doc-sync@v${META_MAJOR}.${META_MINOR}"; exit 1; }
+
+          # release-doc-sync script pinned to the same ref as the action (#150)
+          grep -q "meta-repo-ref: v${META_MAJOR}.${META_MINOR}$" /tmp/scaffold-test/ci-test-plugin/.github/workflows/release.yml \
+            || { echo "::error::release.yml meta-repo-ref does not match its @v${META_MAJOR}.${META_MINOR} pin"; exit 1; }
 
           # release.yml has the initial-release version-handling branch
           grep -q 'Initial release' /tmp/scaffold-test/ci-test-plugin/.github/workflows/release.yml \
