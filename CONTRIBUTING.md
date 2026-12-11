@@ -41,6 +41,17 @@ Developer-Tools-Directory/
 
 ## How to Add a New Tool to the Registry
 
+For a repo that already exists, let the helper build the entry from the repo itself (type, skill/rule/MCP-tool counts, description, homepage, topics, language, license):
+
+```bash
+python scripts/register_tool.py --repo TMHSDigital/Your-Tool-Repo --category developer-tooling   # print the entry
+python scripts/register_tool.py --repo TMHSDigital/Your-Tool-Repo --category developer-tooling --write
+```
+
+It shallow-clones the repo (or reads `--local PATH`) and reads GitHub metadata with `gh`. Without `--write` it only prints the entry, already checked by the validator. `--write` appends it, refuses a duplicate, and runs the sync (steps 1 and 2 below). Every field has an override flag (`--name`, `--description`, `--status`, `--topics`, `--license`, ...); run it with `--help`. New entries default to `experimental` status.
+
+To write the entry by hand instead:
+
 1. Open `registry.json` and add a new entry at the end of the array:
 
 ```json
