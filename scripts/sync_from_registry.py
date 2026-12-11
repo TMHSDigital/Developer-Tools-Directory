@@ -384,13 +384,14 @@ def ordered_standards(present: list[str]) -> list[str]:
     return known + extra
 
 
-def standard_title_desc(slug: str) -> tuple[str, str]:
+def standard_title_desc(slug: str, standards_dir: Path = STANDARDS_DIR) -> tuple[str, str]:
+    """Plain-text title and description (callers escape them)."""
     if slug in STANDARDS_META:
         return STANDARDS_META[slug]
     # Fallback for an unmapped standard: parse H1 + first paragraph.
     title = slug.replace("-", " ").title()
     desc = ""
-    md = STANDARDS_DIR / f"{slug}.md"
+    md = standards_dir / f"{slug}.md"
     if md.is_file():
         lines = md.read_text(encoding="utf-8").splitlines()
         for i, line in enumerate(lines):
@@ -405,16 +406,22 @@ def standard_title_desc(slug: str) -> tuple[str, str]:
     return title, desc
 
 
-def render_standards_grid(present: list[str]) -> str:
+def render_standards_grid(present: list[str], standards_dir: Path = STANDARDS_DIR) -> str:
+    # Titles and descriptions of unmapped standards come from Markdown, so
+    # they are escaped like every other generated value (#186). Escaping also
+    # keeps the grid free of "</div>", which replace_standards_grid relies on.
+    esc = html.escape
     cards = []
     for slug in ordered_standards(present):
-        title, desc = standard_title_desc(slug)
+        title, desc = standard_title_desc(slug, standards_dir)
         cards.append(
-            f'          <a href="{STANDARDS_REPO_BLOB}/{slug}.md" '
+            f'          <a href="{STANDARDS_REPO_BLOB}/{esc(slug)}.md" '
             f'class="standard-card" target="_blank" rel="noopener">'
-            f"<h3>{title}</h3><p>{desc}</p></a>"
+            f"<h3>{esc(title)}</h3><p>{esc(desc)}</p></a>"
         )
-    return "\n" + "\n".join(cards) + "\n        "
+    body = "\n" + "\n".join(cards) + "\n        "
+    assert "</div>" not in body
+    return body
 
 
 def read_version(version_path: Path = VERSION_PATH) -> str:
@@ -598,7 +605,9 @@ def sync_index(entries: list[dict[str, Any]], check: bool, root: Path = REPO_ROO
     # Standards grid and count, sourced from the standards/*.md listing.
     present = list_standards(root / "standards")
     if present and 'class="standards-grid"' in new:
-        new = replace_standards_grid(new, render_standards_grid(present), index_path)
+        new = replace_standards_grid(
+            new, render_standards_grid(present, root / "standards"), index_path
+        )
         if 'id="standardsCount"' in new:
             new = replace_element_text_by_id(
                 new, "standardsCount", str(len(present)), index_path
