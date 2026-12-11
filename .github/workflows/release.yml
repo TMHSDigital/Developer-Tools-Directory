@@ -23,6 +23,7 @@ jobs:
       version: ${{ steps.compare.outputs.version }}
       tag: ${{ steps.compare.outputs.tag }}
       previous-tag: ${{ steps.compare.outputs.previous-tag }}
+      prerelease: ${{ steps.compare.outputs.prerelease }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -50,6 +51,14 @@ jobs:
             exit 1
           fi
 
+          # A semver prerelease (1.21.0-rc1) is tagged and released as a
+          # GitHub prerelease and never moves the floating tags (#185).
+          case "${VERSION%%+*}" in
+            *-*) PRERELEASE=true ;;
+            *) PRERELEASE=false ;;
+          esac
+          echo "prerelease=$PRERELEASE" >> "$GITHUB_OUTPUT"
+
           # DTD#23: walk tag refs sorted by semver, filtered to the
           # vMAJOR.MINOR.PATCH pattern. Excludes floating tags like v1
           # and v1.7 (which lack the third segment) so the comparison
@@ -57,7 +66,11 @@ jobs:
           # Glob is fnmatch: '[0-9]*' matches a digit followed by
           # anything, so vX.Y.Z and pre-releases (vX.Y.Z-rc1) match
           # while vX, vX.Y do not.
-          LATEST_TAG="$(git for-each-ref --sort=-v:refname --format='%(refname:short)' 'refs/tags/v[0-9]*.[0-9]*.[0-9]*' | head -n1)"
+          #
+          # #185: semver puts a prerelease below its release (1.21.0-rc1 <
+          # 1.21.0), but plain version sort ranks it above. versionsort.suffix
+          # tells git to sort any "-..." suffix before the bare version.
+          LATEST_TAG="$(git -c versionsort.suffix=- for-each-ref --sort=-v:refname --format='%(refname:short)' 'refs/tags/v[0-9]*.[0-9]*.[0-9]*' | head -n1)"
           LATEST_VERSION="${LATEST_TAG#v}"
 
           echo "VERSION file:     $VERSION"
@@ -85,8 +98,12 @@ jobs:
             exit 0
           fi
 
-          HIGHEST="$(printf '%s\n%s\n' "$VERSION" "$LATEST_VERSION" | sort -V | tail -n1)"
-          if [ "$HIGHEST" != "$VERSION" ]; then
+          # Same rule for the comparison: drop build metadata (+...) and map
+          # the prerelease "-" to "~", which sort -V orders before the bare
+          # version (Debian semantics), so 1.21.0-rc1 < 1.21.0 (#185).
+          semver_key() { local v="${1%%+*}"; printf '%s' "${v/-/\~}"; }
+          HIGHEST_KEY="$(printf '%s\n%s\n' "$(semver_key "$VERSION")" "$(semver_key "$LATEST_VERSION")" | sort -V | tail -n1)"
+          if [ "$HIGHEST_KEY" != "$(semver_key "$VERSION")" ]; then
             echo "::error::VERSION ($VERSION) is lower than the latest tag ($LATEST_TAG). VERSION must not decrease; to force, delete the newer tag first."
             exit 1
           fi
@@ -127,7 +144,10 @@ jobs:
           git tag -a "$TAG" -m "Release $TAG"
           git push origin "$TAG"
 
+      # Floating tags are what consumers pin (@v1, @v1.20); a prerelease
+      # must never move them (#185).
       - name: Update floating major and major.minor tags
+        if: needs.check-version.outputs.prerelease != 'true'
         env:
           TAG: ${{ needs.check-version.outputs.tag }}
           VERSION: ${{ needs.check-version.outputs.version }}
@@ -211,8 +231,12 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ needs.check-version.outputs.tag }}
           NOTES_FILE: ${{ steps.notes.outputs.notes-file }}
+          PRERELEASE: ${{ needs.check-version.outputs.prerelease }}
         run: |
           set -euo pipefail
+          FLAGS=()
+          if [ "$PRERELEASE" = "true" ]; then FLAGS+=(--prerelease); fi
           gh release create "$TAG" \
             --title "$TAG" \
-            --notes-file "$NOTES_FILE"
+            --notes-file "$NOTES_FILE" \
+            "${FLAGS[@]}"
