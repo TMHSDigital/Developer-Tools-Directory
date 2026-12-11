@@ -130,7 +130,7 @@ This updates:
 - `README.md` tools table, descriptions, and stats
 - `CLAUDE.md` cataloged tools and totals
 - `docs/index.html` embedded registry, tool cards, filter chips, and stats
-- `docs/search-index.json` (names for new skills and tools appear after `python site-template/aggregate_search.py --clone`)
+- `docs/search-index.json` (names for the new tool's skills and MCP tools appear after `python site-template/aggregate_search.py --clone`, which also updates the copy embedded in `docs/index.html`, so the sync check stays clean in either order)
 
 Confirm the sync check is clean:
 
