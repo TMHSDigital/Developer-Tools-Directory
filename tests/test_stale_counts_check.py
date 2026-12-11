@@ -190,6 +190,52 @@ def test_example_section_closes_at_next_h2(tmp_path: Path):
     assert "tools" in findings[0].message
 
 
+def test_example_section_ignores_heading_inside_fenced_code_block():
+    """A shell comment inside a fenced block must not close ## Example."""
+    body = (
+        b"## Example\n"
+        b"\n"
+        b"```bash\n"
+        b"# list everything\n"
+        b"tool list\n"
+        b"```\n"
+        b"\n"
+        b"**Output:** found 12 rules\n"
+    )
+
+    skipped = _example_dialogue_lines(body)
+    remaining_counts = [
+        hit for hit in _iter_counts(body) if hit[2] not in skipped
+    ]
+
+    assert remaining_counts == []
+
+
+def test_example_section_closes_at_real_heading_after_code_block(tmp_path: Path):
+    """A genuine ## Usage heading outside a fence closes the example."""
+    skill_dir = tmp_path / "skills" / "sample"
+    skill_dir.mkdir(parents=True)
+
+    (skill_dir / "SKILL.md").write_text(
+        "# Sample\n\n"
+        "## Example\n\n"
+        "```bash\n"
+        "# list everything\n"
+        "tool list\n"
+        "```\n\n"
+        "**Output:** found 12 rules\n\n"
+        "## Usage\n\n"
+        "This skill provides 25 tools.\n",
+        encoding="utf-8",
+    )
+
+    findings = _run_path(tmp_path)
+
+    assert len(findings) == 1
+    assert "25" in findings[0].message
+    assert "tools" in findings[0].message
+
+
 def test_example_dialogue_lines_marks_section_and_markers():
     body = (
         b"# Title\n"                      # 1

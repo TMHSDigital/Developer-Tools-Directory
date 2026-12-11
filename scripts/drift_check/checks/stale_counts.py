@@ -126,19 +126,46 @@ def _frontmatter_line_offset(content: bytes, body: bytes) -> int:
 
 
 def _example_dialogue_lines(body: bytes) -> Set[int]:
-    """Return the set of body-relative (1-indexed) line numbers that fall
-    inside an ``## Example`` section or that themselves are a roleplay
-    dialogue line (``**User:**``/``**Assistant:**``). Counts on these
-    lines are illustrative, not aggregate truth claims (DTD#37).
+    """Return the set of body-relative (1-indexed) lines to skip.
 
-    Section scoping: an ``## Example`` heading opens a region. The region
-    closes at the next ``##``-or-shallower heading (``# `` or ``## ``),
-    or end-of-file. Deeper headings (``### `` etc.) stay inside.
+    Lines inside an ``## Example`` section and roleplay dialogue
+    (``**User:**``/``**Assistant:**``) are illustrative, not aggregate
+    truth claims (DTD#37).
+
+    An ``## Example`` heading opens a region. It closes at the next
+    ``##``-or-shallower heading, or end-of-file. Deeper headings stay
+    inside. Headings inside fenced code blocks do not affect section
+    boundaries. Counts inside code blocks are still checked normally.
     """
     skipped: Set[int] = set()
     in_example = False
+    fence_char = None
+    fence_length = 0
     for idx, raw in enumerate(body.split(b"\n"), start=1):
         line = raw.rstrip(b"\r")
+        # While inside a fenced code block, ignore Markdown headings.
+        if fence_char is not None:
+            if in_example:
+                skipped.add(idx)
+
+            closing_fence = re.match(rb"^\s{0,3}(`+|~+)\s*$", line)
+            if (
+                closing_fence
+                and closing_fence.group(1)[:1] == fence_char
+                and len(closing_fence.group(1)) >= fence_length
+            ):
+                fence_char = None
+                fence_length = 0
+            continue
+        # Detect the beginning of a fenced code block.
+        opening_fence = re.match(rb"^\s{0,3}(`{3,}|~{3,})", line)
+        if opening_fence:
+            fence = opening_fence.group(1)
+            fence_char = fence[:1]
+            fence_length = len(fence)
+            if in_example:
+                skipped.add(idx)
+            continue
         if _EXAMPLE_HEADING_RE.match(line):
             in_example = True
             skipped.add(idx)
