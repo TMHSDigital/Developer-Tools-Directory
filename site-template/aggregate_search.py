@@ -19,9 +19,12 @@ from pathlib import Path
 
 from build_site import load_json, load_mcp_tools, parse_rules, parse_skills
 
-import re
+REPO_ROOT = Path(__file__).resolve().parent.parent
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
+from scripts import sync_from_registry as sync  # noqa: E402  (one search-index builder, #170)
 
-BACKSLASH = chr(92)
+import re
 
 # Fallback extraction for repos that ship no mcp-tools.json manifest: read
 # tool names straight from the server source. Python FastMCP servers use
@@ -77,48 +80,27 @@ def build_index(
 ) -> list[dict]:
     """Build search index entries from registry + local repo data.
 
-    Basic fields (name, description, type, topics, npm, url, homepage) always
-    come from the registry. Skill/rule/MCP-tool names come from a local repo
-    checkout when one is available; otherwise they are preserved from
-    *existing* (a prior index keyed by slug) so refreshing without a full
-    fleet checkout does not discard data that was scanned earlier.
+    The entries come from the same builder ``sync_from_registry`` uses
+    (``build_search_index``), so the two can never disagree on fields or
+    defaults (#170). Skill/rule/MCP-tool names are then overwritten only
+    for repos with a local checkout; everything else keeps the names from
+    *existing* (a prior index keyed by slug), so a partial refresh does not
+    discard data scanned earlier.
     """
     registry = load_json(registry_path)
-    existing = existing or {}
-    index = []
+    index = sync.build_search_index(registry, existing or {})
 
-    for tool in registry:
-        slug = tool.get("slug", "")
-        prior = existing.get(slug, {})
-        entry = {
-            "name": tool["name"],
-            "slug": slug,
-            "description": tool.get("description", ""),
-            "type": tool.get("type", ""),
-            "topics": tool.get("topics", []),
-            "npm": tool.get("npm", ""),
-            "url": f"https://github.com/{tool['repo']}",
-            "homepage": tool.get("homepage", ""),
-            "skills": list(prior.get("skills", [])),
-            "rules": list(prior.get("rules", [])),
-            "mcpTools": list(prior.get("mcpTools", [])),
-        }
-
-        repo_root = repo_dirs.get(slug)
-        if repo_root and repo_root.is_dir():
-            skills = parse_skills(repo_root)
-            entry["skills"] = [s["name"] for s in skills]
-
-            rules = parse_rules(repo_root)
-            entry["rules"] = [r["name"] for r in rules]
-
-            mcp_tools = load_mcp_tools(repo_root)
-            if mcp_tools:
-                entry["mcpTools"] = [t["name"] for t in mcp_tools]
-            else:
-                entry["mcpTools"] = scan_source_tool_names(repo_root)
-
-        index.append(entry)
+    for entry in index:
+        repo_root = repo_dirs.get(entry["slug"])
+        if not (repo_root and repo_root.is_dir()):
+            continue
+        entry["skills"] = [s["name"] for s in parse_skills(repo_root)]
+        entry["rules"] = [r["name"] for r in parse_rules(repo_root)]
+        mcp_tools = load_mcp_tools(repo_root)
+        if mcp_tools:
+            entry["mcpTools"] = [t["name"] for t in mcp_tools]
+        else:
+            entry["mcpTools"] = scan_source_tool_names(repo_root)
 
     return index
 
@@ -323,12 +305,20 @@ def _run(args: argparse.Namespace, stack: contextlib.ExitStack) -> int:
     no_manifest = sorted(s for s in scanned if not load_mcp_tools(repo_dirs[s]))
 
     args.out.parent.mkdir(parents=True, exist_ok=True)
-    # Same serialization as scripts/sync_from_registry.py (script-safe JSON
-    # plus a trailing newline) so a refresh does not trip the sync check.
-    raw = json.dumps(index, separators=(",", ":"), ensure_ascii=False)
-    for ch, esc in (("<", "u003c"), (">", "u003e"), ("&", "u0026")):
-        raw = raw.replace(ch, BACKSLASH + esc)
-    args.out.write_text(raw + "\n", encoding="utf-8", newline="\n")
+    # Written by sync_from_registry's own renderer, byte-for-byte what sync
+    # would write for the same index.
+    args.out.write_text(sync.render_search_index(index) + "\n", encoding="utf-8", newline="\n")
+    # docs/index.html embeds a copy of the search index. When the real
+    # catalog index is refreshed, update that copy too so the required
+    # "Registry sync check" stays clean (#170).
+    catalog_root = args.out.resolve().parent.parent
+    if (
+        args.out.name == "search-index.json"
+        and args.out.resolve().parent.name == "docs"
+        and (catalog_root / "docs" / "index.html").is_file()
+        and args.registry.resolve() == (catalog_root / "registry.json").resolve()
+    ):
+        sync.sync_index(load_json(args.registry), False, catalog_root)
 
     total_skills = sum(len(e["skills"]) for e in index)
     total_rules = sum(len(e["rules"]) for e in index)
