@@ -58,52 +58,26 @@ STANDARDS_REPO_BLOB = (
     "https://github.com/TMHSDigital/Developer-Tools-Directory/blob/main/standards"
 )
 
-# Curated display order and short descriptions for the standards grid. The grid
-# is generated from the actual standards/*.md listing (README excluded), so a
-# new standard file always gets a card and the count badge tracks the directory.
-# A file missing from this map still renders, using its filename and a fallback.
-STANDARDS_ORDER = [
-    "folder-structure",
-    "plugin-manifest",
-    "ci-cd",
-    "github-pages",
-    "commit-conventions",
-    "readme-template",
-    "agents-template",
-    "versioning",
-    "release-doc-sync",
-    "testing",
-    "skills",
-    "rules",
-    "mcp-server",
-    "security",
-    "licensing",
-    "scope",
-    "born-green-contract",
-    "lifecycle",
-    "writing-style",
-]
-STANDARDS_META = {
-    "folder-structure": ("Folder Structure", "Canonical repository layout for plugins and MCP servers"),
-    "plugin-manifest": ("Plugin Manifest", "plugin.json specification and required fields"),
-    "ci-cd": ("CI/CD", "GitHub Actions workflows every repo must have"),
-    "github-pages": ("GitHub Pages", "Documentation site setup and deployment"),
-    "commit-conventions": ("Commit Conventions", "Conventional commits and version bumping rules"),
-    "readme-template": ("README Template", "Standard README structure and required sections"),
-    "agents-template": ("AGENTS.md Template", "AI agent guidance file structure"),
-    "versioning": ("Versioning", "Semver management and automated release flow"),
-    "release-doc-sync": ("Release Doc Sync", "Composite action contract for keeping CHANGELOG, CLAUDE, and ROADMAP in sync after a release"),
-    "testing": ("Testing", "Test frameworks, minimum coverage bar, and CI wiring"),
-    "skills": ("Skills", "SKILL.md structure and frontmatter conventions"),
-    "rules": ("Rules", ".mdc structure, globs, and the secrets rule pattern"),
-    "mcp-server": ("MCP Server", "Tool naming, runtime, transport, and destructive operation handling"),
-    "security": ("Security", "Vulnerability disclosure, secrets handling, and workflow supply chain"),
-    "licensing": ("Licensing", "DCO + inbound license grant model"),
-    "scope": ("Scope", "What belongs in the directory and what does not"),
-    "born-green-contract": ("Born-Green Contract", "Acceptance criterion that any generator must produce a release-ready repo"),
-    "lifecycle": ("Lifecycle", "Tool status transitions from experimental to archived"),
-    "writing-style": ("Writing Style", "Prose conventions across all repos"),
-}
+# The standards grid follows the Quick Reference table in standards/README.md
+# (the authoritative index): its order, titles and summaries (#192). A
+# standards/*.md file missing from that table still gets a card, after the
+# listed ones, titled from its H1.
+_QUICK_REF_ROW = re.compile(r"^\|\s*\[([^\]]+)\]\(([\w.-]+)\.md\)\s*\|\s*(.*?)\s*\|\s*$")
+
+
+def standards_index(standards_dir: "Path | None" = None) -> list[tuple[str, str, str]]:
+    """(slug, title, summary) rows from standards/README.md, in order."""
+    readme = (standards_dir or STANDARDS_DIR) / "README.md"
+    if not readme.is_file():
+        return []
+    rows = []
+    for line in readme.read_text(encoding="utf-8").splitlines():
+        m = _QUICK_REF_ROW.match(line.strip())
+        if m:
+            title, slug, summary = m.groups()
+            rows.append((slug, title.strip(), summary.replace("`", "").strip()))
+    return rows
+
 
 # Search-index entry fields that come from the registry. Skill/rule/MCP-tool
 # name arrays are preserved from the existing index (refreshed out-of-band by
@@ -377,18 +351,20 @@ def list_standards(standards_dir: Path = STANDARDS_DIR) -> list[str]:
     )
 
 
-def ordered_standards(present: list[str]) -> list[str]:
-    """Curated order first, then any unmapped files alphabetically."""
-    known = [s for s in STANDARDS_ORDER if s in present]
-    extra = sorted(s for s in present if s not in STANDARDS_ORDER)
+def ordered_standards(present: list[str], standards_dir: Path = STANDARDS_DIR) -> list[str]:
+    """standards/README.md order first, then any unlisted files alphabetically."""
+    listed = [slug for slug, _t, _s in standards_index(standards_dir)]
+    known = [s for s in listed if s in present]
+    extra = sorted(s for s in present if s not in listed)
     return known + extra
 
 
 def standard_title_desc(slug: str, standards_dir: Path = STANDARDS_DIR) -> tuple[str, str]:
     """Plain-text title and description (callers escape them)."""
-    if slug in STANDARDS_META:
-        return STANDARDS_META[slug]
-    # Fallback for an unmapped standard: parse H1 + first paragraph.
+    for row_slug, title, summary in standards_index(standards_dir):
+        if row_slug == slug:
+            return title, summary
+    # Fallback for a standard missing from the README: H1 + first paragraph.
     title = slug.replace("-", " ").title()
     desc = ""
     md = standards_dir / f"{slug}.md"
@@ -412,7 +388,7 @@ def render_standards_grid(present: list[str], standards_dir: Path = STANDARDS_DI
     # keeps the grid free of "</div>", which replace_standards_grid relies on.
     esc = html.escape
     cards = []
-    for slug in ordered_standards(present):
+    for slug in ordered_standards(present, standards_dir):
         title, desc = standard_title_desc(slug, standards_dir)
         cards.append(
             f'          <a href="{STANDARDS_REPO_BLOB}/{esc(slug)}.md" '

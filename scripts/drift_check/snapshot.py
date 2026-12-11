@@ -14,10 +14,10 @@ File discovery is restricted to the four agent-file shapes we care about:
 Plus ``.cursor-plugin/plugin.json`` for repo-type detection (not parsed
 into a FileSnapshot since it has no signal).
 
-Sparse-checkout uses git directly via subprocess. The token is injected
-into the clone URL ONCE and immediately scrubbed from ``.git/config``
-afterwards so it cannot leak via repo state captured to logs or temp
-inspection.
+Sparse-checkout uses git directly via subprocess. The token is passed to
+git through the ``GIT_CONFIG_COUNT``/``KEY``/``VALUE`` environment (an
+``http.extraheader``), never in the clone URL or ``.git/config``, so it
+cannot leak via the remote URL, repo state, or error messages.
 """
 from __future__ import annotations
 

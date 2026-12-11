@@ -29,3 +29,22 @@ def test_sync_reads_titles_from_the_synced_root(tmp_path):
     assert "<h3>Brand &lt;New&gt; Standard</h3><p>First paragraph.</p>" in page
     # The grid replacement stayed inside its container: a second sync is a no-op.
     assert sync.sync_all(root, check=True) is False
+
+
+def test_every_standard_is_listed_in_the_readme():
+    """#192: the grid follows standards/README.md's Quick Reference, so a new
+    standard needs a row there (otherwise it falls back to its H1)."""
+    listed = {slug for slug, _t, _s in sync.standards_index()}
+    assert set(sync.list_standards()) <= listed
+
+
+def test_grid_uses_readme_order_titles_and_summaries(tmp_path):
+    (tmp_path / "README.md").write_text(
+        "| Standard | Summary |\n| --- | --- |\n"
+        "| [Beta Thing](b.md) | Uses `code` here |\n| [Alpha](a.md) | First |\n", encoding="utf-8")
+    for slug in ("a", "b", "c"):
+        (tmp_path / f"{slug}.md").write_text(f"# Heading {slug}\n\nPara {slug}.\n", encoding="utf-8")
+    grid = sync.render_standards_grid(["a", "b", "c"], tmp_path)
+    titles = [line.split("<h3>")[1].split("</h3>")[0] for line in grid.splitlines() if "<h3>" in line]
+    assert titles == ["Beta Thing", "Alpha", "Heading c"]
+    assert "<p>Uses code here</p>" in grid

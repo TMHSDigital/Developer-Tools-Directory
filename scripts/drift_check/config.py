@@ -25,6 +25,11 @@ class ConfigError(Exception):
     """Raised when the config file is present but malformed."""
 
 
+# The only policy compare_policy implements. Any other value is rejected
+# rather than silently treated as this one (#192).
+SUPPORTED_SIGNAL_POLICIES = ("same-major-minor",)
+
+
 def load_config(path: Path | None = None) -> DriftConfig:
     """Load a DriftConfig from disk. Missing file -> defaults."""
     p = path if path is not None else DEFAULT_CONFIG_PATH
@@ -48,6 +53,17 @@ def load_config(path: Path | None = None) -> DriftConfig:
 
     if "signal_policy" not in globals_:
         globals_ = {**globals_, "signal_policy": "same-major-minor"}
+
+    tiers = [("globals", globals_)]
+    tiers += [(f"types.{k}", v) for k, v in types_.items()]
+    tiers += [(f"repos.{k}", v) for k, v in repos.items()]
+    for where, tier in tiers:
+        if isinstance(tier, dict) and "signal_policy" in tier:
+            if tier["signal_policy"] not in SUPPORTED_SIGNAL_POLICIES:
+                raise ConfigError(
+                    f"{p}: {where}.signal_policy must be one of "
+                    f"{', '.join(SUPPORTED_SIGNAL_POLICIES)}; got {tier['signal_policy']!r}"
+                )
 
     return DriftConfig(repos=repos, types=types_, globals=globals_)
 
