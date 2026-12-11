@@ -27,12 +27,19 @@ Fetcher = Callable[[str], "dict[str, Any] | None"]
 
 
 def fetch_repo(repo: str) -> "dict[str, Any] | None":
-    result = subprocess.run(
-        ["gh", "repo", "view", repo, "--json", "description,homepageUrl,repositoryTopics"],
-        capture_output=True,
-        text=True,
-        timeout=60,
-    )
+    """Live About fields for ``repo``, or None when they cannot be read. A
+    timeout or a missing ``gh`` counts as unreadable for that repo instead of
+    aborting the whole report."""
+    try:
+        result = subprocess.run(
+            ["gh", "repo", "view", repo, "--json", "description,homepageUrl,repositoryTopics"],
+            capture_output=True,
+            text=True,
+            timeout=60,
+        )
+    except (subprocess.TimeoutExpired, OSError) as exc:
+        print(f"warning: gh repo view failed for {repo}: {exc}", file=sys.stderr)
+        return None
     if result.returncode != 0:
         return None
     data = json.loads(result.stdout or "{}")
