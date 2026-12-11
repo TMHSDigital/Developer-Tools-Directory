@@ -32,9 +32,23 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
-      - name: Check docs/index.html exists
-        run: test -f docs/index.html
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+
+      # Parses the page, required element ids, embedded JSON, one card per
+      # shown tool, no cross-origin resources, and node --check on the inline
+      # scripts (#184).
+      - name: Check the catalog page structure
+        run: python3 scripts/check_docs_site.py --require-node
+
 
   validate-scaffold:
     permissions:
@@ -93,7 +107,7 @@ jobs:
           test ! -f /tmp/scaffold-service/ci-deployed-service/.github/workflows/publish.yml
           test -f /tmp/scaffold-service/ci-deployed-service/.github/workflows/release.yml
           grep -q '"private": true' /tmp/scaffold-service/ci-deployed-service/package.json
-          grep -qv 'gh workflow run publish.yml' /tmp/scaffold-service/ci-deployed-service/.github/workflows/release.yml
+          ! grep -q 'gh workflow run publish.yml' /tmp/scaffold-service/ci-deployed-service/.github/workflows/release.yml
           echo "Deployed-service scaffold test passed"
 
           python3 scaffold/create-tool.py \
@@ -103,7 +117,7 @@ jobs:
             --no-register \
             --output /tmp/scaffold-npm
 
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
 
@@ -119,18 +133,18 @@ jobs:
 
       - name: Scaffold YAML well-formed
         run: |
-          # Catches Jinja2 trim_blocks bugs that collapse adjacent expression lines.
+          # Catches Jinja2 trim_blocks bugs that collapse adjacent expression
+          # lines. Every generated YAML file of every archetype is parsed
+          # (#184), not a hand-kept list.
           python3 -c "
-          import yaml, sys
-          paths = [
-              '/tmp/scaffold-test/ci-test-plugin/.github/workflows/validate.yml',
-              '/tmp/scaffold-test/ci-test-plugin/.github/workflows/release.yml',
-              '/tmp/scaffold-test/ci-test-plugin/.github/workflows/pages.yml',
-              '/tmp/scaffold-test/ci-test-plugin/.github/workflows/stale.yml',
-              '/tmp/scaffold-test/ci-test-plugin/.github/workflows/drift-check.yml',
-              '/tmp/scaffold-test/ci-test-plugin/.github/workflows/label-sync.yml',
-              '/tmp/scaffold-test/ci-test-plugin/.github/dependabot.yml',
-          ]
+          import glob, sys, yaml
+          paths = sorted(
+              p for root in ('/tmp/scaffold-test', '/tmp/scaffold-service', '/tmp/scaffold-npm')
+              for pattern in ('/*/.github/**/*.yml', '/*/.github/**/*.yaml')
+              for p in glob.glob(root + pattern, recursive=True)
+          )
+          if len(paths) < 15:
+              sys.exit(f'expected generated YAML from all three scaffolds, found {len(paths)}')
           fail = False
           for p in paths:
               try:
@@ -143,80 +157,10 @@ jobs:
           sys.exit(1 if fail else 0)
           "
 
-      - name: Scaffold regression checks for DTD#41 patterns
-        run: |
-          # Meta action pins are DERIVED from the meta VERSION at generation
-          # time, so assert against the derived train rather than a hardcoded
-          # literal (which would itself go stale on the next meta release).
-          VERSION=$(cat VERSION)
-          IFS='.' read -r META_MAJOR META_MINOR META_PATCH <<< "$VERSION"
-
-          # validate-counts job present
-          grep -q 'validate-counts' /tmp/scaffold-test/ci-test-plugin/.github/workflows/validate.yml \
-            || { echo "::error::validate.yml missing validate-counts job"; exit 1; }
-
-          # drift-check pinned to @vMAJOR.MINOR (derived from meta VERSION)
-          grep -q "drift-check@v${META_MAJOR}.${META_MINOR}" /tmp/scaffold-test/ci-test-plugin/.github/workflows/drift-check.yml \
-            || { echo "::error::drift-check.yml not pinned to derived @v${META_MAJOR}.${META_MINOR}"; exit 1; }
-
-          # drift-check checker code pinned to the same ref as the action (#150)
-          grep -q "meta-repo-ref: v${META_MAJOR}.${META_MINOR}$" /tmp/scaffold-test/ci-test-plugin/.github/workflows/drift-check.yml \
-            || { echo "::error::drift-check.yml meta-repo-ref does not match its @v${META_MAJOR}.${META_MINOR} pin"; exit 1; }
-
-          # release.yml consumes release-doc-sync@vMAJOR.MINOR (derived from meta VERSION)
-          grep -q "release-doc-sync@v${META_MAJOR}.${META_MINOR}$" /tmp/scaffold-test/ci-test-plugin/.github/workflows/release.yml \
-            || { echo "::error::release.yml does not consume derived release-doc-sync@v${META_MAJOR}.${META_MINOR}"; exit 1; }
-
-          # release-doc-sync script pinned to the same ref as the action (#150)
-          grep -q "meta-repo-ref: v${META_MAJOR}.${META_MINOR}$" /tmp/scaffold-test/ci-test-plugin/.github/workflows/release.yml \
-            || { echo "::error::release.yml meta-repo-ref does not match its @v${META_MAJOR}.${META_MINOR} pin"; exit 1; }
-
-          # release.yml has the initial-release version-handling branch
-          grep -q 'Initial release' /tmp/scaffold-test/ci-test-plugin/.github/workflows/release.yml \
-            || { echo "::error::release.yml missing initial-release branch"; exit 1; }
-
-          # release.yml does floating tag automation
-          grep -q 'tag -f "v\$major"' /tmp/scaffold-test/ci-test-plugin/.github/workflows/release.yml \
-            || { echo "::error::release.yml missing floating major tag automation"; exit 1; }
-
-          # label-sync uses self-healing per-label gh label create --force
-          grep -q 'gh label create.*--force' /tmp/scaffold-test/ci-test-plugin/.github/workflows/label-sync.yml \
-            || { echo "::error::label-sync.yml missing self-healing label create"; exit 1; }
-
-          # dependabot has github-actions ecosystem
-          grep -q 'package-ecosystem: "github-actions"' /tmp/scaffold-test/ci-test-plugin/.github/dependabot.yml \
-            || { echo "::error::dependabot.yml missing github-actions ecosystem"; exit 1; }
-
-          # CLAUDE.md has **Version:** line so release-doc-sync can update it
-          grep -q '^\*\*Version:\*\* 0\.1\.0' /tmp/scaffold-test/ci-test-plugin/CLAUDE.md \
-            || { echo "::error::CLAUDE.md missing **Version:** 0.1.0 line"; exit 1; }
-
-          # ROADMAP.md has standards-version marker and **Current:** line
-          grep -q '<!-- standards-version:' /tmp/scaffold-test/ci-test-plugin/ROADMAP.md \
-            || { echo "::error::ROADMAP.md missing standards-version marker"; exit 1; }
-          grep -q '^\*\*Current:\*\* v0\.1\.0' /tmp/scaffold-test/ci-test-plugin/ROADMAP.md \
-            || { echo "::error::ROADMAP.md missing **Current:** v0.1.0 line"; exit 1; }
-
-          # AGENTS.md keeps standards-version marker
-          grep -q '<!-- standards-version:' /tmp/scaffold-test/ci-test-plugin/AGENTS.md \
-            || { echo "::error::AGENTS.md missing standards-version marker"; exit 1; }
-
-          # LICENSE has correct CC-BY-NC-ND-4.0 copyright (TM Hospitality Strategies, not TMHSDigital).
-          # The year is DERIVED from the current UTC year at generation time, so assert against
-          # that rather than a hardcoded literal (which would itself go stale every January 1).
-          YEAR=$(date -u +%Y)
-          grep -q "Copyright (c) ${YEAR} TM Hospitality Strategies" /tmp/scaffold-test/ci-test-plugin/LICENSE \
-            || { echo "::error::LICENSE missing canonical 'Copyright (c) ${YEAR} TM Hospitality Strategies' line"; exit 1; }
-          grep -q 'SPDX-License-Identifier: CC-BY-NC-ND-4.0' /tmp/scaffold-test/ci-test-plugin/LICENSE \
-            || { echo "::error::LICENSE missing SPDX-License-Identifier"; exit 1; }
-
-          # CONTRIBUTING.md has DCO inbound grant section
-          grep -q 'Developer Certificate of Origin' /tmp/scaffold-test/ci-test-plugin/CONTRIBUTING.md \
-            || { echo "::error::CONTRIBUTING.md missing DCO section"; exit 1; }
-          grep -q 'Signed-off-by' /tmp/scaffold-test/ci-test-plugin/CONTRIBUTING.md \
-            || { echo "::error::CONTRIBUTING.md missing Signed-off-by guidance"; exit 1; }
-
-          echo "All DTD#41 scaffold regression checks passed"
+      # The DTD#41 regression greps (derived pins, release only tags, label
+      # sync shape, version lines, LICENSE, DCO) are pytest cases now:
+      # tests/test_scaffold_born_green.py (test_plugin_*_regressions,
+      # test_label_sync_*), run by the required "Run drift_check tests" (#192).
 
       - name: Scaffold leak scan
         run: |
@@ -256,14 +200,17 @@ jobs:
             exit 1
           fi
 
-      - name: No local filesystem paths in docs
+      - name: No local filesystem paths
         run: |
-          if grep -rnE --include='*.md' '(^|[^A-Za-z])[A-Z]:\\' . ; then
-            echo "::error::Windows drive-letter paths leaked in documentation. Replace with generic /path/to/... or \$VAR."
+          # Tracked docs, code, workflows and templates. A line that is a
+          # deliberate test input can opt out with the marker below.
+          mapfile -t files < <(git ls-files -- '*.md' '*.py' '*.yml' '*.yaml' '*.j2' '*.json' '*.html' '.cursorrules')
+          if grep -nE '(^|[^A-Za-z])[A-Z]:\\' "${files[@]}" | grep -v 'path-scan: allow' ; then
+            echo "::error::Windows drive-letter paths leaked. Replace with generic /path/to/... or \$VAR."
             exit 1
           fi
-          if grep -rnE --include='*.md' '/Users/[A-Za-z0-9_-]+/|/home/[A-Za-z0-9_-]+/' . ; then
-            echo "::error::Home directory paths leaked in documentation. Replace with generic paths."
+          if grep -nE '/Users/[A-Za-z0-9_-]+/|/home/[A-Za-z0-9_-]+/' "${files[@]}" | grep -v 'path-scan: allow' ; then
+            echo "::error::Home directory paths leaked. Replace with generic paths."
             exit 1
           fi
 
@@ -276,10 +223,30 @@ jobs:
 
       - name: No committed secrets
         run: |
-          if git ls-files | grep -E '(^|/)\.env$|secrets\.json$|\.pem$|\.key$|\.p12$' ; then
+          if git ls-files | grep -E '(^|/)\.env$|(^|/)\.env\..+$|secrets\.json$|credentials\.json$|\.pem$|\.key$|\.p12$|\.pfx$|(^|/)\.npmrc$|(^|/)\.pypirc$|(^|/)id_(rsa|ed25519|ecdsa)$' ; then
             echo "::error::Credential file committed. Remove and rotate any exposed secret."
             exit 1
           fi
+
+      # File names alone miss a token pasted into an ordinary file. gitleaks
+      # scans the content of every tracked file. The binary is a pinned
+      # release verified against its published SHA-256 before it runs.
+      - name: No secrets in file contents (gitleaks)
+        env:
+          GITLEAKS_VERSION: 8.30.1
+          GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+        run: |
+          set -euo pipefail
+          tarball="gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          curl -fsSL -o "$RUNNER_TEMP/$tarball" \
+            "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/${tarball}"
+          echo "${GITLEAKS_SHA256}  $RUNNER_TEMP/$tarball" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/$tarball" -C "$RUNNER_TEMP" gitleaks
+          # Scan exactly what is tracked, not runner leftovers.
+          scan_dir="$RUNNER_TEMP/tracked"
+          mkdir -p "$scan_dir"
+          git archive HEAD | tar -x -C "$scan_dir"
+          "$RUNNER_TEMP/gitleaks" dir "$scan_dir" --redact --no-banner --exit-code 1
 
   version-bump-check:
     permissions:
@@ -327,13 +294,18 @@ jobs:
           fi
 
           while IFS= read -r -d $'\x1e' record; do
+            # git log puts a newline between records; drop it.
+            record="${record#$'\n'}"
             [ -z "$record" ] && continue
-            SHA="$(echo "$record" | awk -F $'\x1f' '{print $1}')"
-            SUBJECT="$(echo "$record" | awk -F $'\x1f' '{print $2}')"
-            BODY="$(echo "$record" | awk -F $'\x1f' '{print $3}')"
+            # Split with parameter expansion, not line-oriented awk, so a
+            # multi-line body is kept whole (#160).
+            SHA="${record%%$'\x1f'*}"
+            rest="${record#*$'\x1f'}"
+            SUBJECT="${rest%%$'\x1f'*}"
+            BODY="${rest#*$'\x1f'}"
 
-            # Escape hatch: commit opts out.
-            if echo "$SUBJECT $BODY" | grep -qF '[skip version]'; then
+            # Escape hatch: commit opts out anywhere in subject or body.
+            if printf '%s\n%s' "$SUBJECT" "$BODY" | grep -qF '[skip version]'; then
               echo "skip  | $SHA | $SUBJECT  (opted out with [skip version])"
               continue
             fi
@@ -359,20 +331,53 @@ jobs:
           echo "::error::feat: or fix: commits require a VERSION bump. Update VERSION and commit before merging. Use '[skip version]' in the commit subject or body to opt out for workflow-only changes."
           exit 1
 
-  test-drift-check:
+  test-matrix:
     permissions:
       contents: read
-    name: Run drift_check tests
+    name: Tests (Python ${{ matrix.python }})
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # 3.11 is the default of both composite actions every fleet repo
+        # consumes (#165); 3.12 is what this repo's workflows use.
+        python: ["3.11", "3.12", "3.13"]
     steps:
       - uses: actions/checkout@v7
 
       - uses: actions/setup-python@v7
         with:
-          python-version: "3.12"
+          python-version: ${{ matrix.python }}
 
       - name: Install test dependencies
         run: pip install -r requirements-test.txt
 
-      - name: Run drift_check tests
-        run: pytest tests/ -v
+      # Part of the required "Run drift_check tests" gate via the aggregator
+      # (#184). Pinned so a ruff release cannot fail unrelated PRs.
+      - name: Lint Python (ruff)
+        run: |
+          pip install ruff==0.15.22
+          ruff check scripts tests site-template scaffold
+
+      - name: Run tests
+        env:
+          # tests/conftest.py fails the run if PyYAML or Jinja2 is missing,
+          # instead of letting importorskip silently drop whole modules.
+          DTD_REQUIRE_TEST_DEPS: "1"
+        run: pytest tests/ -v -rs
+
+  # Keeps the required status check name "Run drift_check tests": passes
+  # only when every matrix leg passed.
+  test-drift-check:
+    permissions: {}
+    name: Run drift_check tests
+    if: always()
+    needs: test-matrix
+    runs-on: ubuntu-latest
+    steps:
+      - name: All Python versions passed
+        env:
+          RESULT: ${{ needs.test-matrix.result }}
+        run: |
+          echo "test-matrix: $RESULT"
+          [ "$RESULT" = "success" ]

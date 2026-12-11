@@ -37,7 +37,7 @@ jobs:
           python3 << 'PYEOF'
           import json, re
           m = json.load(open('.cursor-plugin/plugin.json'))
-          required = ['name', 'displayName', 'description', 'version', 'author', 'license', 'skills', 'rules']
+          required = ['name', 'displayName', 'description', 'version', 'author', 'license', 'keywords', 'skills', 'rules']
           missing = [f for f in required if f not in m]
           assert not missing, f'Missing fields: {missing}'
           assert re.match(r'^[a-z0-9]+(-[a-z0-9]+)*$', m['name']), 'name must be lowercase kebab-case'
@@ -143,6 +143,49 @@ jobs:
               sys.exit(1)
 
           print(f'Counts verified: {skill_count} skills, {rule_count} rules')
+          PYEOF
+
+  validate-version:
+    name: Validate version is consistent
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      # The version is bumped in the PR (CI never writes to main), so every
+      # file that quotes it must agree with plugin.json before merge.
+      - name: Check version references match plugin.json
+        run: |
+          python3 << 'PYEOF'
+          import json, os, re, sys
+
+          v = json.load(open('.cursor-plugin/plugin.json'))['version']
+          errors = []
+          if not re.fullmatch(r'\d+\.\d+\.\d+', v):
+              errors.append(f'plugin.json version {v!r} is not MAJOR.MINOR.PATCH')
+
+          def read(path):
+              return open(path, encoding='utf-8').read() if os.path.exists(path) else None
+
+          readme = read('README.md')
+          if readme is not None and re.search(r'badge/version-[^-]+-', readme) and f'badge/version-{v}-' not in readme:
+              errors.append(f'README.md version badge does not show {v}')
+          changelog = read('CHANGELOG.md')
+          if changelog is not None and not re.search(r'^##\s*\[' + re.escape(v) + r'\]', changelog, re.M):
+              errors.append(f'CHANGELOG.md has no "## [{v}]" section')
+          claude = read('CLAUDE.md')
+          m = claude and re.search(r'\*\*Version:\*\*\s+v?(\S+)', claude)
+          if m and m.group(1) != v:
+              errors.append(f'CLAUDE.md **Version:** is {m.group(1)}, expected {v}')
+          roadmap = read('ROADMAP.md')
+          m = roadmap and re.search(r'\*\*Current:\*\*\s+v?(\S+)', roadmap)
+          if m and m.group(1) != v:
+              errors.append(f'ROADMAP.md **Current:** is v{m.group(1)}, expected v{v}')
+
+          if errors:
+              for e in errors:
+                  print(f'::error::{e}', file=sys.stderr)
+              sys.exit(1)
+          print(f'Version {v} is consistent across plugin.json, README, CHANGELOG, CLAUDE.md and ROADMAP.md')
           PYEOF
 {% endif %}
 {% if has_mcp %}

@@ -11,9 +11,11 @@ Canonical repository layout for TMHSDigital developer tool repos. Items marked *
   .cursorrules                # Root cursor rules file
   .github/
     workflows/
-      validate.yml            # PR/push validation checks
-      release.yml             # Auto version bump + GitHub Release
+      validate.yml            # PR/push validation checks (incl. validate-version)
+      release.yml             # Tags + GitHub Release for the version bumped in the PR
+      drift-check.yml         # Required: ecosystem drift check
       stale.yml               # Stale issue/PR cleanup
+      label-sync.yml          # Path-based PR labels
       pages.yml               # GitHub Pages deployment
     scripts/                  # (optional) CI helper scripts
   assets/
@@ -50,11 +52,11 @@ Canonical repository layout for TMHSDigital developer tool repos. Items marked *
 
 ### `.cursor-plugin/plugin.json`
 
-This is the **only** source of truth for the current version. The release workflow reads and writes it. Never manually edit the `version` field.
+This is the **only** source of truth for the current version. Bump it in the pull request that should release; `release.yml` reads it and tags that version, and never writes to `main`. See [versioning.md](versioning.md).
 
 ### `skills/<name>/SKILL.md`
 
-Each skill lives in its own directory. The `SKILL.md` file must start with YAML frontmatter containing at minimum `title`, `description`, and `globs`.
+Each skill lives in its own directory. The `SKILL.md` file starts with YAML frontmatter; [skills.md](skills.md) defines the required fields (`name`, `description`, `standards-version`) and the optional ones.
 
 ### `rules/<name>.mdc`
 
@@ -72,19 +74,22 @@ Only present in repos that bundle a Python MCP server. The server is configured 
 
 When present, tests are run by the `validate.yml` workflow. Use `pytest` for Python MCP servers.
 
+## mcp-server repos
+
+Repos of type `mcp-server` use a different layout (TypeScript `src/`, `package.json` as the version source, `ci.yml`, `publish.yml`); see [mcp-server.md](mcp-server.md) and the scaffold output of `scaffold/create-tool.py --type mcp-server`.
+
 ## Files That CI Manages
 
-Do **not** manually edit these -- the release workflow owns them:
+Do **not** create these by hand -- `release.yml` creates them from the version in `plugin.json`:
 
-- `version` field in `.cursor-plugin/plugin.json`
-- Version badge in `README.md`
-- Git tags (`vX.Y.Z`)
+- Git tags (`vX.Y.Z`, plus the floating `vMAJOR` and `vMAJOR.MINOR`)
 - GitHub Releases
-- GitHub repo About section (description, homepage, topics)
+
+The `version` field in `plugin.json`, the README version badge, and the version lines in `CHANGELOG.md`, `CLAUDE.md` and `ROADMAP.md` are edited by you in the release PR and checked by `validate-version`. The GitHub repo About section is not changed by any workflow; see `scripts/check_fleet_about.py` in the meta-repo for the drift report.
 
 ## Files You Maintain Manually
 
 - `CHANGELOG.md` -- update when making significant changes
 - All skill, rule, snippet, and template content
 - `AGENTS.md` and `CLAUDE.md`
-- `README.md` (except the version badge)
+- `README.md` (bump the version badge together with `plugin.json`)

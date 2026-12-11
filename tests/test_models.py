@@ -1,7 +1,7 @@
 from pathlib import Path
 
 from scripts.drift_check.checks import VersionSignalCheck
-from scripts.drift_check.types import (
+from scripts.drift_check.models import (
     Check,
     DriftConfig,
     FileSnapshot,

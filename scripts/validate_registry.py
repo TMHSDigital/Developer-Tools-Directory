@@ -35,7 +35,15 @@ SCHEMA: dict[str, type] = {
 }
 OPTIONAL: dict[str, type] = {"npm": str, "archetype": str, "category": str}
 VALID_TYPES = {"cursor-plugin", "mcp-server"}
-VALID_STATUS = {"experimental", "beta", "active", "maintenance", "deprecated", "archived"}
+# Lifecycle statuses, in lifecycle order (standards/lifecycle.md). Every
+# status set used anywhere is derived here (#171).
+STATUSES = ("experimental", "beta", "active", "maintenance", "deprecated", "archived")
+VALID_STATUS = frozenset(STATUSES)
+# Shown on the catalog site and counted in every aggregate (hero stats,
+# README, CLAUDE.md, the GitHub About line, the fleet About report).
+COUNTED_STATUSES = VALID_STATUS - {"archived"}
+# Still maintained in some form: checked by the fleet drift run (--all).
+FLEET_LIVE_STATUSES = VALID_STATUS - {"deprecated", "archived"}
 VALID_PAGES = {"static", "mkdocs", "none"}
 VALID_ARCHETYPES = {"deployed-service"}
 VALID_LICENSES = {"CC-BY-NC-ND-4.0", "CC-BY-NC-ND-4.0 AND MIT", "MIT", "Apache-2.0"}
@@ -54,6 +62,81 @@ CATEGORIES: dict[str, str] = {
 }
 DEFAULT_CATEGORY = "developer-tooling"
 COUNT_FIELDS = ("skills", "rules", "mcpTools")
+
+
+SCHEMA_URL = "https://tmhsdigital.github.io/Developer-Tools-Directory/registry.schema.json"
+_JSON_TYPES = {str: "string", int: "integer", bool: "boolean", dict: "object", list: "array"}
+
+
+def json_schema() -> dict[str, Any]:
+    """registry.json as a JSON Schema (draft 2020-12), built from the
+    constants above so it cannot drift from :func:`validate` (#182).
+    sync_from_registry writes it to registry.schema.json and its --check
+    fails when the file is stale.
+
+    The schema covers what a schema can say: fields, types, enums, the npm
+    scope, https homepages, and the conditional rules. Cross-entry checks
+    (unique slug and repo) remain the validator's alone, and the validator
+    stays the authority."""
+    props: dict[str, Any] = {}
+    for field, kind in {**SCHEMA, **OPTIONAL}.items():
+        props[field] = {"type": _JSON_TYPES[kind]}
+    for field in COUNT_FIELDS:
+        props[field]["minimum"] = 0
+    props["type"]["enum"] = sorted(VALID_TYPES)
+    props["status"]["enum"] = list(STATUSES)
+    props["pagesType"]["enum"] = sorted(VALID_PAGES)
+    props["license"]["enum"] = sorted(VALID_LICENSES)
+    props["category"]["enum"] = list(CATEGORIES)
+    props["archetype"]["enum"] = sorted(VALID_ARCHETYPES)
+    props["topics"]["items"] = {"type": "string"}
+    props["repo"]["pattern"] = "^[^/]+/[^/]+$"
+    props["homepage"]["pattern"] = "^(https://.*)?$"
+    props["npm"]["pattern"] = "^" + NPM_SCOPE
+    props["category"]["description"] = "Catalog filter chip; defaults to %s." % DEFAULT_CATEGORY
+    props["status"]["description"] = "Lifecycle status (standards/lifecycle.md)."
+
+    def when(cond: dict[str, Any], then: dict[str, Any]) -> dict[str, Any]:
+        return {"if": cond, "then": then}
+
+    rules = [
+        when(
+            {"properties": {"pagesType": {"enum": ["static", "mkdocs"]}}, "required": ["pagesType"]},
+            {"properties": {"homepage": {"minLength": 1}}},
+        ),
+        when({"required": ["archetype"]}, {"properties": {"type": {"const": "mcp-server"}}}),
+        when(
+            {"properties": {"archetype": {"const": "deployed-service"}}, "required": ["archetype"]},
+            {"not": {"required": ["npm"]}},
+        ),
+        when(
+            {
+                "properties": {
+                    "type": {"const": "mcp-server"},
+                    "status": {"not": {"const": "experimental"}},
+                },
+                "required": ["type", "status"],
+                "not": {"required": ["archetype"]},
+            },
+            {"required": ["npm"], "properties": {"npm": {"minLength": len(NPM_SCOPE) + 1}}},
+        ),
+    ]
+    return {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "$id": SCHEMA_URL,
+        "title": "TMHSDigital Developer Tools registry",
+        "description": (
+            "Generated from scripts/validate_registry.py by "
+            "scripts/sync_from_registry.py; do not edit by hand."
+        ),
+        "type": "array",
+        "items": {
+            "type": "object",
+            "required": list(SCHEMA),
+            "properties": props,
+            "allOf": rules,
+        },
+    }
 
 
 def validate(data: Any) -> list[str]:

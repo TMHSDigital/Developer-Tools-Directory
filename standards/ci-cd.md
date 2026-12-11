@@ -31,29 +31,25 @@ Validates the structural integrity of the plugin before merging.
 
 ### 2. `release.yml`
 
-**Triggers:** `push` to `main` (with `paths-ignore` for docs, markdown, and `.github/` changes)
+**Triggers:** `push` to `main`, `workflow_dispatch`
 
-Automatic version bump, tagging, and GitHub Release creation.
+Tags and releases the version that the merged PR set. It never commits to `main`; the version is bumped in the PR (see [versioning.md](versioning.md)).
 
 **Flow:**
 
-1. Read current version from `.cursor-plugin/plugin.json`
-2. Parse commit messages since last tag for bump type:
-   - `feat!:` or `BREAKING CHANGE` = major
-   - `feat:` = minor
-   - Everything else = patch
-3. Compute new semver version
-4. Update `plugin.json` version and `README.md` version badge
-5. Commit with `chore: bump version to X.Y.Z [skip ci]`
-6. Create git tag `vX.Y.Z`
-7. Create GitHub Release with grouped release notes
-8. Sync repo About section (description, homepage, topics) via `gh repo edit`
+1. Read the version from `.cursor-plugin/plugin.json` and fail unless it is `MAJOR.MINOR.PATCH`
+2. If tag `vX.Y.Z` already exists, stop: the PR did not bump the version
+3. Push tag `vX.Y.Z` and move the floating `vMAJOR` and `vMAJOR.MINOR` tags
+4. Create the GitHub Release with `--generate-notes`
+
+`validate.yml` (job `validate-version`) checks in the PR that the README badge, `CHANGELOG.md`, `CLAUDE.md` `**Version:**` and `ROADMAP.md` `**Current:**` agree with `plugin.json`.
 
 **Requirements:**
 
 - `concurrency: { group: release, cancel-in-progress: false }` to prevent race conditions
-- `permissions: contents: write`
-- `fetch-depth: 0` on checkout for full git history
+- `permissions: contents: write` (tags and releases only)
+- `fetch-depth: 0` on checkout so existing tags are visible
+- Step outputs reach scripts through `env:`, never `${{ }}` inside `run:`
 
 ### 3. `drift-check.yml`
 
@@ -112,7 +108,7 @@ MCP-server repos require three workflows: `drift-check.yml`, `stale.yml`, and `p
 
 - Use `${{ secrets.GITHUB_TOKEN }}` (automatically provided) for all Git operations
 - Never store custom secrets unless absolutely required (e.g., npm publish tokens)
-- Set minimal `permissions` at the workflow level, not at the job level
+- Set `permissions: {}` at the workflow level and grant each job only what it needs (see [security.md](security.md))
 
 ## Branch Protection and Merge Policy
 
@@ -146,7 +142,7 @@ Required approvals are a per-repo decision: solo-maintainer repos may set 0 appr
 
 Every scaffolded CI workflow (`ci.yml` for mcp-server repos, `validate.yml` for cursor-plugin repos) declares `workflow_dispatch` so it can be re-run manually on any ref. This is a deliberate operational lever for the pitfalls below; it is additive and inert.
 
-**Path-filter trap (by design).** `release.yml` triggers on push to `main` with `paths-ignore` for docs, markdown, and `.github/` changes. A merge that touches only ignored paths will not start `release.yml`, so no tag is cut. This is intended: docs-only merges should not release. Just be aware that a `VERSION` bump landed in a docs-only-classified change will not tag until a subsequent non-ignored push.
+**No path filter.** Tool-repo `release.yml` runs on every push to `main` and releases only when the merged PR bumped the version, so docs-only merges never cut a release and a version bump always tags on its merge. (The meta-repo's own `release.yml` has the same property through its `VERSION` comparison.)
 
 **Push-trigger drop (non-deterministic, watch item).**
 
@@ -157,4 +153,4 @@ Every scaffolded CI workflow (`ci.yml` for mcp-server repos, `validate.yml` for 
 
 **Configuration lives in repo settings, not in git.** Document the current ruleset in `.github/workflows/README.md` so the state is discoverable without admin access.
 
-> Note: the tool-repo release model described in `release.yml` above uses conventional-commit auto-bumps and does not currently require the `VERSION`/`version-bump-check` gates. The meta-repo deviates intentionally. A decision on whether to propagate the `VERSION`-file model to tool repos is deferred; see `ROADMAP.md`.
+> Note: tool repos and the meta-repo both bump the version in the PR and let CI only tag. Tool repos keep the version in their manifest (`plugin.json` / `package.json`) and check consistency with `validate-version`; the meta-repo keeps it in `VERSION` and enforces bumps with `version-bump-check`.

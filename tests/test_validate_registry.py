@@ -97,3 +97,78 @@ def test_main_exit_codes(tmp_path):
     bad.write_text(json.dumps([_entry(), copy.deepcopy(_entry())]), encoding="utf-8")
     assert vr.main(["x", str(good)]) == 0
     assert vr.main(["x", str(bad)]) == 1
+
+
+# ------------------ #164: every error branch has a test ---------------------
+
+
+def _errors_for(**overrides) -> list[str]:
+    return vr.validate([_entry(**overrides)])
+
+
+@pytest.mark.parametrize("homepage", ["http://tmhsdigital.github.io/x/", "javascript:alert(1)", "ftp://x"])
+def test_homepage_must_be_https(homepage):
+    # This rule keeps javascript: and http: URLs out of the catalog's hrefs.
+    assert any("homepage must be an https URL" in e for e in _errors_for(homepage=homepage))
+
+
+@pytest.mark.parametrize("repo", ["noslash", "a/b/c"])
+def test_repo_must_be_owner_slash_name(repo):
+    assert any("repo must be 'owner/name'" in e for e in _errors_for(repo=repo))
+
+
+def test_unknown_archetype_rejected():
+    errors = _errors_for(type="mcp-server", npm="@tmhs/sample", archetype="lambda")
+    assert any("archetype must be one of" in e for e in errors)
+
+
+def test_archetype_only_valid_for_mcp_servers():
+    errors = _errors_for(archetype="deployed-service")
+    assert any("archetype is only valid for mcp-server entries" in e for e in errors)
+
+
+def test_deployed_service_must_omit_npm():
+    errors = _errors_for(type="mcp-server", archetype="deployed-service", npm="@tmhs/sample")
+    assert any("deployed-service must omit npm" in e for e in errors)
+    assert vr.validate([_entry(type="mcp-server", archetype="deployed-service")]) == []
+
+
+@pytest.mark.parametrize("field, value, message", [
+    ("type", "vscode-extension", "type must be one of"),
+    ("pagesType", "wiki", "pagesType must be one of"),
+    ("status", "retired", "status must be one of"),
+    ("topics", [1], "topics must be array of strings"),
+    ("skills", "6", "'skills' must be int, got str"),
+    ("extras", [], "'extras' must be dict, got list"),
+    ("hasCI", "yes", "'hasCI' must be bool, got str"),
+    ("npm", 5, "optional 'npm' must be str"),
+])
+def test_bad_values_are_rejected_with_a_specific_message(field, value, message):
+    assert any(message in e for e in _errors_for(**{field: value}))
+
+
+@pytest.mark.parametrize("data, message", [
+    ({}, "registry.json must be an array"),
+    ("x", "registry.json must be an array"),
+    (["x"], "must be an object"),
+    ([None], "must be an object"),
+])
+def test_wrong_registry_shapes(data, message):
+    assert any(message in e for e in vr.validate(data))
+
+
+def test_case_variant_duplicate_repo_rejected():
+    errors = vr.validate([_entry(), _entry(slug="other", repo="tmhsdigital/SAMPLE")])
+    assert any("duplicate repo" in e for e in errors)
+
+
+def test_main_rejects_malformed_json(tmp_path, capsys):
+    path = tmp_path / "registry.json"
+    path.write_text("{", encoding="utf-8")
+    assert vr.main(["x", str(path)]) == 1
+    assert "cannot read" in capsys.readouterr().err
+
+
+def test_main_rejects_a_missing_file(tmp_path, capsys):
+    assert vr.main(["x", str(tmp_path / "nope.json")]) == 1
+    assert "cannot read" in capsys.readouterr().err

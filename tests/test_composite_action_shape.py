@@ -8,7 +8,7 @@ import pytest
 
 yaml = pytest.importorskip("yaml")
 
-from tests.conftest import REPO_ROOT
+from tests.conftest import REPO_ROOT  # noqa: E402  (after the importorskip)
 
 
 ACTION_YML = REPO_ROOT / ".github" / "actions" / "drift-check" / "action.yml"

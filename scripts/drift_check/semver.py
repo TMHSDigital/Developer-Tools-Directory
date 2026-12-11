@@ -14,7 +14,7 @@ from __future__ import annotations
 import re
 from typing import Literal, Optional
 
-from .types import Version
+from .models import Version
 
 
 PolicyTier = Literal[

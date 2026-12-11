@@ -17,15 +17,13 @@ The skill slug is kebab-case. It matches the `name` field in frontmatter (with d
 
 ## Required frontmatter
 
-Every `SKILL.md` opens with a YAML frontmatter block:
+This document is the single definition of `SKILL.md` frontmatter; [folder-structure.md](folder-structure.md) and [agents-template.md](agents-template.md) point here. Every `SKILL.md` opens with a YAML frontmatter block:
 
 ```yaml
 ---
 name: skill-slug
 description: One-line summary of what the skill does and when to use it.
-triggers:
-  - "natural-language trigger phrase"
-  - "another trigger phrase"
+standards-version: 1.10.1
 ---
 ```
 
@@ -33,16 +31,31 @@ Required fields:
 
 | Field | Type | Notes |
 | --- | --- | --- |
-| `name` | string | Kebab-case, matches folder name |
+| `name` | string | Kebab-case, matches the folder name |
 | `description` | string | Under 200 characters, starts with a verb |
-| `triggers` | string[] | 3-8 natural-language phrases that should invoke the skill |
+| `standards-version` | string | The `STANDARDS_VERSION` the skill was last aligned with; read by the drift checker |
 
 Optional fields:
 
 | Field | Type | Notes |
 | --- | --- | --- |
-| `scope` | string | Glob pattern restricting when the skill applies |
+| `title` | string | Display title, when it differs from the humanized `name` |
+| `globs` | string[] | File patterns the skill is most relevant to |
+| `alwaysApply` | bool | `true` only for skills that apply to every request |
+| `tools` | string[] | MCP tools the skill calls; shown on the docs site |
+| `scope` | string | Older alias of `globs`; prefer `globs` |
 | `when_to_use` | string | Longer guidance for agent routing |
+
+## Trigger phrases
+
+Trigger phrases live in the body, not the frontmatter: a `## Trigger` section with 3-8 bullet points, each a natural-language request that should invoke the skill. The docs site build (`site-template/build_site.py`) renders this section.
+
+```markdown
+## Trigger
+
+- "natural-language trigger phrase"
+- "another trigger phrase"
+```
 | `model_hint` | string | Suggested model family if relevant |
 
 ## Body structure

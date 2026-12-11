@@ -14,10 +14,10 @@ File discovery is restricted to the four agent-file shapes we care about:
 Plus ``.cursor-plugin/plugin.json`` for repo-type detection (not parsed
 into a FileSnapshot since it has no signal).
 
-Sparse-checkout uses git directly via subprocess. The token is injected
-into the clone URL ONCE and immediately scrubbed from ``.git/config``
-afterwards so it cannot leak via repo state captured to logs or temp
-inspection.
+Sparse-checkout uses git directly via subprocess. The token is passed to
+git through the ``GIT_CONFIG_COUNT``/``KEY``/``VALUE`` environment (an
+``http.extraheader``), never in the clone URL or ``.git/config``, so it
+cannot leak via the remote URL, repo state, or error messages.
 """
 from __future__ import annotations
 
@@ -35,7 +35,7 @@ from typing import Dict, Iterator, Optional, Tuple
 
 from .pragma import extract_pragmas
 from .signals import detect_signal
-from .types import (
+from .models import (
     DriftConfig,
     FileSnapshot,
     RepoSnapshot,
@@ -156,6 +156,23 @@ def _collect_workflow_names(repo_path: Path) -> frozenset[str]:
     )
 
 
+def _collect_workflow_texts(repo_path: Path) -> dict[str, str]:
+    """Text of each ``.yml``/``.yaml`` workflow file, keyed by filename.
+    Unreadable files are skipped (presence is still reported by
+    ``_collect_workflow_names``)."""
+    wf_dir = repo_path / ".github" / "workflows"
+    if not wf_dir.is_dir():
+        return {}
+    out: dict[str, str] = {}
+    for p in sorted(wf_dir.iterdir()):
+        if p.is_file() and p.suffix.lower() in (".yml", ".yaml"):
+            try:
+                out[p.name] = p.read_bytes().decode("utf-8", errors="replace")
+            except OSError:
+                continue
+    return out
+
+
 def _collect_paths(repo_path: Path) -> list[Path]:
     out: list[Path] = []
     for name in ("AGENTS.md", "CLAUDE.md"):
@@ -229,6 +246,7 @@ def _build_snapshot_from_path(
         present_workflows=_collect_workflow_names(repo_path),
         archetype=archetype,
         archetype_error=archetype_error,
+        workflow_texts=_collect_workflow_texts(repo_path),
     )
 
 

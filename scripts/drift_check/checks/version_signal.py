@@ -22,14 +22,14 @@ from typing import Iterable, List
 
 from ..semver import compare_policy
 from ..signals import _classify_by_name
-from ..types import Finding, RepoSnapshot, Severity
+from ..models import Finding, RepoSnapshot, Severity
 
 
 NAME = "version-signal"
 
 
 class VersionSignalCheck:
-    """Implements the ``Check`` protocol from ``types.py``."""
+    """Implements the ``Check`` protocol from ``models.py``."""
 
     name: str = NAME
 
@@ -54,7 +54,7 @@ class VersionSignalCheck:
                         check=NAME,
                         severity="info",
                         message=(
-                            f"skipped by drift-ignore pragma"
+                            "skipped by drift-ignore pragma"
                             + (f" (reason: {pragma.reason})" if pragma.reason else "")
                         ),
                         suggested_fix=None,

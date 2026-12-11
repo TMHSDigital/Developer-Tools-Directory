@@ -17,7 +17,7 @@ from pathlib import Path
 import pytest
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-# Tool repos are checked out as siblings of the meta-repo (C:\Dev\<repo-name>).
+# Tool repos are checked out as siblings of the meta-repo (<parent>/<repo-name>).
 DEV_ROOT = REPO_ROOT.parent
 
 

@@ -1,0 +1,110 @@
+name: Catalog refresh
+
+# Weekly refresh of the catalog search data and a report of GitHub About
+# drift across the fleet (#180).
+#
+# refresh: clones every registry repo at depth 1 (all public, so no token),
+#   rebuilds docs/search-index.json and the copy embedded in docs/index.html
+#   (aggregate_search.py keeps the two in step), re-runs the sync, and opens
+#   a PR when anything changed. Same PR pattern and token as sync.yml.
+# about-drift: report-only. Compares each repo's GitHub description,
+#   homepage and topics with registry.json and writes the result to the run
+#   summary. It never fails the run and never edits a repo.
+
+on:
+  schedule:
+    # Mondays 15:00 UTC, after the drift check (13:00) and fleet counts (14:00).
+    - cron: '0 15 * * 1'
+  workflow_dispatch: {}
+
+permissions: {}
+
+concurrency:
+  group: catalog-refresh
+  cancel-in-progress: true
+
+jobs:
+  refresh:
+    name: Refresh catalog search data
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: pip install -r site-template/requirements.txt
+
+      - name: Rebuild the search index from fresh clones
+        run: python site-template/aggregate_search.py --clone
+
+      - name: Regenerate derived artifacts
+        run: python scripts/sync_from_registry.py
+
+      - name: Detect changes
+        id: drift
+        run: |
+          if [ -n "$(git status --porcelain)" ]; then
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+            git status --short >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            echo "Catalog search data is current." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Open pull request with the refresh
+        if: steps.drift.outputs.changed == 'true'
+        uses: peter-evans/create-pull-request@3ffccacd46053766916f087ce41d627c0b8cf2d1 # v8.1.3
+        with:
+          # See sync.yml: GITHUB_TOKEN-opened PRs do not start the required
+          # checks. Without SYNC_PR_TOKEN the PR still opens; close and
+          # reopen it to start them.
+          token: ${{ secrets.SYNC_PR_TOKEN || github.token }}
+          signoff: true
+          branch: chore/catalog-refresh
+          delete-branch: true
+          commit-message: "chore: refresh catalog search data [skip version]"
+          title: "chore: refresh catalog search data [skip version]"
+          body: |
+            Automated weekly refresh from fresh clones of every registry repo.
+
+            Regenerated:
+            - `docs/search-index.json` skill, rule and MCP tool names
+            - the search index embedded in `docs/index.html`
+
+            Counts in `registry.json` are not changed here; `fleet-counts.yml` reports count drift.
+          labels: automated
+
+  about-drift:
+    name: Report GitHub About drift
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Compare GitHub About with registry.json
+        env:
+          # Reads public repo metadata only.
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          {
+            echo "## GitHub About drift"
+            echo
+            echo '```'
+            python scripts/check_fleet_about.py || echo "check_fleet_about.py exited with $?"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

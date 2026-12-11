@@ -15,7 +15,10 @@ Developer Tools Directory is a **meta-repository** that catalogs, standardizes, 
 
 ```
 Developer-Tools-Directory/
+  VERSION                    # Meta-repo release version (release.yml tags v<VERSION>)
+  STANDARDS_VERSION          # Version of the standards tool repos declare (standards-version markers)
   registry.json              # Source of truth for all tool repos
+  registry.schema.json       # JSON Schema for registry.json (generated from validate_registry.py)
   standards/                 # Convention docs (structure, CI/CD, testing, MCP, security, licensing, etc.)
   scaffold/
     create-tool.py           # Python repo generator (Jinja2)
@@ -24,6 +27,10 @@ Developer-Tools-Directory/
     sync_from_registry.py    # Regenerates README, CLAUDE.md, and the docs site from the registry
     validate_registry.py     # registry.json schema and consistency checks (CI + tests)
     check_fleet_about.py     # Report-only: GitHub About drift vs registry across the fleet
+    register_tool.py         # Build (or --write) a registry entry from an existing repo
+    check_docs_site.py       # Structural checks for docs/index.html (Validate docs site job)
+    drift_check/             # Fleet drift checker (CLI, checks, snapshots, reports)
+    release_doc_sync/        # CHANGELOG/CLAUDE/ROADMAP alignment used by tool-repo releases
   site-template/
     build_site.py            # Builds GitHub Pages for tool repos from their metadata
     template.html.j2         # Shared HTML template with configurable branding
@@ -41,35 +48,39 @@ Developer-Tools-Directory/
     CODEOWNERS               # Review routing
     PULL_REQUEST_TEMPLATE.md
     ISSUE_TEMPLATE/          # Bug report, feature request, config
-    workflows/               # Validate, sync, pages, release, stale, codeql, etc.
-      README.md              # Action-pinning convention
+    actions/                 # Composite actions tool repos pin: drift-check, release-doc-sync
+    workflows/               # Validate, sync, pages, release, drift-check, fleet-counts, etc.
+      README.md              # Workflow list, composite actions, action-pinning convention
+  tests/                     # pytest suite (python -m pytest)
 ```
 
 ## Key Files
 
 ### registry.json
 
-Array of tool objects. Each entry has: `name`, `repo`, `slug`, `description`, `type` (cursor-plugin | mcp-server), `category` (catalog filter chip; allowed values in `scripts/validate_registry.py`), `homepage`, `skills`, `rules`, `mcpTools`, `extras`, `topics`, `status`, `language`, `license`, `pagesType`, `hasCI`. `status` is one of `experimental`, `beta`, `active`, `maintenance`, `deprecated`, or `archived` (see [`standards/lifecycle.md`](standards/lifecycle.md)).
+Array of tool objects. Each entry has: `name`, `repo`, `slug`, `description`, `type` (cursor-plugin | mcp-server), `category` (catalog filter chip; allowed values in `scripts/validate_registry.py`), `homepage`, `skills`, `rules`, `mcpTools`, `extras`, `topics`, `status`, `language`, `license`, `pagesType`, `hasCI`. `status` is one of `experimental`, `beta`, `active`, `maintenance`, `deprecated`, or `archived` (see [`standards/lifecycle.md`](standards/lifecycle.md)). Optional fields: `npm` (an `@tmhs/` package; required for npm-published mcp-servers past experimental) and `archetype` (`deployed-service`, mcp-server only, with no `npm`).
 
-There is intentionally no per-tool `version` field. Tool repos auto-bump patch on every content merge, so a catalog-pinned patch version re-stales on each tool's next content PR; the catalog tracks tools by repo and homepage instead. Do not reintroduce it.
+There is intentionally no per-tool `version` field. Tool repos release often (any PR can bump the version), so a catalog-pinned version re-stales on each tool's next release; the catalog tracks tools by repo and homepage instead. Do not reintroduce it.
+
+`registry.schema.json` is the same contract as a JSON Schema, generated from the validator's constants by the sync script; CONTRIBUTING.md shows the editor mapping.
 
 When updating, run `python scripts/sync_from_registry.py` to regenerate every derived artifact. The `sync-check` CI job blocks PRs that drift.
 
 ### scripts/sync_from_registry.py
 
-Pure-stdlib Python script that regenerates README tables and stats, CLAUDE.md cataloged tools and totals, and the embedded registry JSON in `docs/index.html`. Modes: no flag (write), `--check` (CI drift detection), `--about` (print the `gh repo edit` command for the GitHub About section, run locally).
+Pure-stdlib Python script that regenerates README tables and stats, CLAUDE.md cataloged tools and totals, the embedded registry JSON in `docs/index.html`, and `registry.schema.json`. Modes: no flag (write), `--check` (CI drift detection), `--about` (print the `gh repo edit` command for the GitHub About section, run locally).
 
 ### scaffold/create-tool.py
 
-Thin CLI over `scaffold/generator.py` (`generate_repo`). CLI args: `--name`, `--slug`, `--description`, `--type` (cursor-plugin | mcp-server), `--mcp-server` (cursor-plugin only: adds a Python MCP server), `--deployed-service` (mcp-server archetype without npm), `--skills N`, `--rules N`, `--license`, `--output`, `--author-name`, `--author-email`, `--no-register`, `--registry-root`. Run `python scaffold/create-tool.py --help` for the authoritative list.
+Thin CLI over `scaffold/generator.py` (`generate_repo`). CLI args: `--name`, `--slug`, `--description`, `--type` (cursor-plugin | mcp-server), `--mcp-server` (cursor-plugin only: adds a Python MCP server), `--deployed-service` (mcp-server archetype without npm), `--skills N`, `--rules N`, `--license`, `--status` (experimental | beta; default experimental), `--category`, `--topics`, `--output`, `--author-name`, `--author-email`, `--no-register`, `--registry-root`. Run `python scaffold/create-tool.py --help` for the authoritative list.
 
-**Registration is on by default:** without `--no-register`, the scaffold appends the new repo to `registry.json` and regenerates README, CLAUDE.md, and the docs site. Always pass `--no-register` for throwaway or test runs.
+**Registration is on by default:** without `--no-register`, the scaffold validates the new entry with `scripts/validate_registry.py`, appends it to `registry.json` as `experimental`, and regenerates README, CLAUDE.md, and the docs site. Always pass `--no-register` for throwaway or test runs.
 
 Templates in `scaffold/templates/` produce: GitHub Actions workflows, README.md, AGENTS.md, CLAUDE.md, CONTRIBUTING.md, CHANGELOG.md, CODE_OF_CONDUCT.md, SECURITY.md, ROADMAP.md, LICENSE, .cursorrules, .gitignore, .gitattributes, site.json, mcp-tools.json, and dependabot.yml. Cursor plugins also get `.cursor-plugin/plugin.json` (plus an optional Python `mcp-server/`); mcp-servers get `package.json`, a buildable TypeScript skeleton (`src/`, `tsconfig.json`, vitest test), and `docs/index.html`. Generated output must meet [`standards/born-green-contract.md`](standards/born-green-contract.md).
 
 ### docs/ (catalog site)
 
-Static single page; all CSS and JS are inline in `docs/index.html` (there is no separate stylesheet or script file). No build step. No external CDN. `sync_from_registry.py` pre-renders the tool cards, filter chips, and hero stats so the page works without JavaScript; the inline script fetches `registry.json` at runtime (falling back to the embedded copy) and layers search and filtering on top. The `pages.yml` workflow copies `registry.json` and `assets/` into `docs/` and stamps the footer date at deploy time. Refresh search data with `python site-template/aggregate_search.py --clone`. Never use `innerHTML`/`eval` with registry data - the safety-scan CI job blocks reintroduction.
+Static single page; all CSS and JS are inline in `docs/index.html` (there is no separate stylesheet or script file). No build step. No external CDN. `sync_from_registry.py` pre-renders the tool cards, filter chips, and hero stats so the page works without JavaScript; the inline script fetches nothing at runtime: it filters those cards in place using the embedded search index. The `pages.yml` workflow copies `registry.json` and `assets/` into `docs/` and stamps the footer date at deploy time. Refresh search data with `python site-template/aggregate_search.py --clone`. The same script checks the registry's `skills`/`rules`/`mcpTools` counts against fresh clones (`--check-counts`; `--write-counts` fixes them, then run the sync script); `fleet-counts.yml` runs the check weekly, and `catalog-refresh.yml` rebuilds the search index weekly and opens a PR when it changed (it also reports GitHub About drift in its run summary). MCP tools are only compared for repos that ship `mcp-tools.json`. Never use `innerHTML`/`eval` with registry data - the safety-scan CI job blocks reintroduction.
 
 ### standards/
 
@@ -80,27 +91,27 @@ Markdown documents defining conventions for every tool repo. The index in [`stan
 <!-- registry:tools:start -->
 | Tool | Type | Skills | Rules | MCP Tools |
 |------|------|-------:|------:|----------:|
-| CFX Developer Tools | Plugin | 9 | 6 | 6 |
-| Unity Developer Tools | Plugin | 18 | 8 | 4 |
+| CFX Developer Tools | Plugin | 10 | 6 | 11 |
+| Unity Developer Tools | Plugin | 18 | 8 | 5 |
 | Docker Developer Tools | Plugin | 17 | 10 | 150 |
-| Home Lab Developer Tools | Plugin | 22 | 11 | 50 |
+| Home Lab Developer Tools | Plugin | 22 | 11 | 57 |
 | Mobile App Developer Tools | Plugin | 43 | 12 | 36 |
 | Plaid Developer Tools | Plugin | 17 | 7 | 30 |
-| Monday Cursor Plugin | Plugin | 21 | 8 | 45 |
+| Monday Cursor Plugin | Plugin | 21 | 8 | 44 |
 | Steam Cursor Plugin | Plugin | 30 | 9 | 26 |
-| Steam MCP Server | MCP Server | 0 | 0 | 26 |
+| Steam MCP Server | MCP Server | 0 | 0 | 45 |
 | Developer Tools MCP | MCP Server | 0 | 0 | 7 |
 | CFX MCP | MCP Server | 0 | 0 | 3 |
-| Blender Developer Tools | Plugin | 18 | 9 | 0 |
-| Local AI MCP | MCP Server | 0 | 0 | 16 |
-| Screencast MCP | MCP Server | 0 | 0 | 25 |
+| Blender Developer Tools | Plugin | 26 | 16 | 0 |
+| Local AI MCP | MCP Server | 0 | 0 | 22 |
+| Screencast MCP | MCP Server | 0 | 0 | 63 |
 | Tailscale MCP | MCP Server | 0 | 0 | 6 |
-| Godot Correctness MCP | MCP Server | 0 | 0 | 10 |
+| Godot Correctness MCP | MCP Server | 0 | 0 | 12 |
 | Bounty Radar MCP | MCP Server | 0 | 0 | 1 |
 <!-- registry:tools:end -->
 
 <!-- registry:stats:start -->
-**Totals:** 195 skills, 80 rules, 441 MCP tools across 17 repos
+**Totals:** 204 skills, 87 rules, 518 MCP tools across 17 repos
 <!-- registry:stats:end -->
 
 ## Development Workflow
@@ -128,7 +139,20 @@ A PR cannot be merged until all 8 required status checks pass: `Validate registr
 
 ```bash
 pip install -r requirements.txt  # Jinja2
+pip install -r requirements-test.txt  # pytest, PyYAML, jsonschema
 ```
+
+### Running the tests
+
+```bash
+python -m pytest
+```
+
+CI runs the same suite on Python 3.11 to 3.13 plus `ruff check scripts tests site-template scaffold`.
+
+### STANDARDS_VERSION
+
+`STANDARDS_VERSION` is the standards release tool repos declare in their `standards-version` markers (AGENTS.md, CLAUDE.md, skills, rules). The drift checker reports a MAJOR or MINOR mismatch as an error; see [`standards/versioning.md`](standards/versioning.md).
 
 ### Testing the scaffold
 
@@ -153,17 +177,17 @@ Open `docs/index.html` in a browser. The script falls back to embedded registry 
 
 `validate.yml` runs on every PR and push to main:
 - Registry JSON syntax and schema validation
-- Docs file existence checks
+- Docs site structure (`scripts/check_docs_site.py`: required elements, embedded JSON, one card per shown tool, no cross-origin resources, `node --check` on the inline scripts)
 - Scaffold Python syntax check
 - Scaffold dry-run test (generates repo, verifies key files exist, scans for leaked business email)
 - `sync-check` job: runs `python scripts/sync_from_registry.py --check` and fails on drift
 - `safety-scan` job: blocks leaked business emails, drive-letter paths, unsafe DOM sinks (`innerHTML`/`eval` in `docs/`), and committed credential files
 - `version-bump-check` job (PR only): requires a `VERSION` bump when the PR title or any commit is `feat:` or `fix:` (the title matters because squash merges use it as the commit subject); opt out with `[skip version]`
-- `test-drift-check` job: runs the full pytest suite (required check `Run drift_check tests`)
+- `test-drift-check` job: runs `ruff check` and the full pytest suite on Python 3.11 to 3.13 (required check `Run drift_check tests`)
 
 ### Release workflow
 
-`release.yml` runs on push to main and reads the `VERSION` file at the repo root. If `VERSION` is ahead of the latest git tag, it creates tag `v<VERSION>` and a GitHub Release. If `VERSION` equals the latest tag, the workflow no-ops. If `VERSION` is lower, the workflow fails. Release notes come from release-drafter's current draft body when present, otherwise from the commit log since the previous tag. The meta-repo uses VERSION-file-driven releases; tool repos use conventional-commit auto-bumps per `standards/versioning.md`.
+`release.yml` runs on push to main and reads the `VERSION` file at the repo root. If `VERSION` is ahead of the latest git tag, it creates tag `v<VERSION>` and a GitHub Release. If `VERSION` equals the latest tag, the workflow no-ops. If `VERSION` is lower, the workflow fails. A prerelease `VERSION` (`1.21.0-rc1`) sorts below its release, is published as a GitHub prerelease, and never moves the floating `v1`/`v1.21` tags. Release notes come from release-drafter's current draft body when present, otherwise from the commit log since the previous tag. The meta-repo uses VERSION-file-driven releases; tool repos bump the version in their manifest in the PR and their `release.yml` only tags, per `standards/versioning.md`.
 
 ## Conventions
 

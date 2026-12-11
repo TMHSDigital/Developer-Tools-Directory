@@ -1,0 +1,224 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://tmhsdigital.github.io/Developer-Tools-Directory/registry.schema.json",
+  "title": "TMHSDigital Developer Tools registry",
+  "description": "Generated from scripts/validate_registry.py by scripts/sync_from_registry.py; do not edit by hand.",
+  "type": "array",
+  "items": {
+    "type": "object",
+    "required": [
+      "name",
+      "repo",
+      "slug",
+      "description",
+      "type",
+      "homepage",
+      "skills",
+      "rules",
+      "mcpTools",
+      "extras",
+      "topics",
+      "status",
+      "language",
+      "license",
+      "pagesType",
+      "hasCI"
+    ],
+    "properties": {
+      "name": {
+        "type": "string"
+      },
+      "repo": {
+        "type": "string",
+        "pattern": "^[^/]+/[^/]+$"
+      },
+      "slug": {
+        "type": "string"
+      },
+      "description": {
+        "type": "string"
+      },
+      "type": {
+        "type": "string",
+        "enum": [
+          "cursor-plugin",
+          "mcp-server"
+        ]
+      },
+      "homepage": {
+        "type": "string",
+        "pattern": "^(https://.*)?$"
+      },
+      "skills": {
+        "type": "integer",
+        "minimum": 0
+      },
+      "rules": {
+        "type": "integer",
+        "minimum": 0
+      },
+      "mcpTools": {
+        "type": "integer",
+        "minimum": 0
+      },
+      "extras": {
+        "type": "object"
+      },
+      "topics": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "status": {
+        "type": "string",
+        "enum": [
+          "experimental",
+          "beta",
+          "active",
+          "maintenance",
+          "deprecated",
+          "archived"
+        ],
+        "description": "Lifecycle status (standards/lifecycle.md)."
+      },
+      "language": {
+        "type": "string"
+      },
+      "license": {
+        "type": "string",
+        "enum": [
+          "Apache-2.0",
+          "CC-BY-NC-ND-4.0",
+          "CC-BY-NC-ND-4.0 AND MIT",
+          "MIT"
+        ]
+      },
+      "pagesType": {
+        "type": "string",
+        "enum": [
+          "mkdocs",
+          "none",
+          "static"
+        ]
+      },
+      "hasCI": {
+        "type": "boolean"
+      },
+      "npm": {
+        "type": "string",
+        "pattern": "^@tmhs/"
+      },
+      "archetype": {
+        "type": "string",
+        "enum": [
+          "deployed-service"
+        ]
+      },
+      "category": {
+        "type": "string",
+        "enum": [
+          "game-dev",
+          "3d-media",
+          "infrastructure",
+          "ai",
+          "mobile",
+          "fintech",
+          "productivity",
+          "developer-tooling"
+        ],
+        "description": "Catalog filter chip; defaults to developer-tooling."
+      }
+    },
+    "allOf": [
+      {
+        "if": {
+          "properties": {
+            "pagesType": {
+              "enum": [
+                "static",
+                "mkdocs"
+              ]
+            }
+          },
+          "required": [
+            "pagesType"
+          ]
+        },
+        "then": {
+          "properties": {
+            "homepage": {
+              "minLength": 1
+            }
+          }
+        }
+      },
+      {
+        "if": {
+          "required": [
+            "archetype"
+          ]
+        },
+        "then": {
+          "properties": {
+            "type": {
+              "const": "mcp-server"
+            }
+          }
+        }
+      },
+      {
+        "if": {
+          "properties": {
+            "archetype": {
+              "const": "deployed-service"
+            }
+          },
+          "required": [
+            "archetype"
+          ]
+        },
+        "then": {
+          "not": {
+            "required": [
+              "npm"
+            ]
+          }
+        }
+      },
+      {
+        "if": {
+          "properties": {
+            "type": {
+              "const": "mcp-server"
+            },
+            "status": {
+              "not": {
+                "const": "experimental"
+              }
+            }
+          },
+          "required": [
+            "type",
+            "status"
+          ],
+          "not": {
+            "required": [
+              "archetype"
+            ]
+          }
+        },
+        "then": {
+          "required": [
+            "npm"
+          ],
+          "properties": {
+            "npm": {
+              "minLength": 7
+            }
+          }
+        }
+      }
+    ]
+  }
+}

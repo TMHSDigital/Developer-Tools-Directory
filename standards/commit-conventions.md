@@ -54,12 +54,11 @@ BREAKING CHANGE: remove deprecated lua54 directive support
 1. **One logical change per commit.** Don't bundle unrelated changes.
 2. **Use imperative mood** in the description: "add feature" not "added feature" or "adding feature".
 3. **Keep the first line under 72 characters.**
-4. **The release workflow skips commits with `[skip ci]`** in the message. This is used by the release workflow itself when it commits version bumps.
-5. **CI-only changes** (edits to `.github/`, `docs/`, `*.md`, `LICENSE`, `mkdocs.yml`) are excluded from release triggers via `paths-ignore`.
+4. **Releases come from version bumps, not from commit types.** Use the commit types in a PR to choose the bump, then change the version in that PR (see [versioning.md](versioning.md)). A merge that does not change the version, such as a docs-only or CI-only change, never cuts a release.
 
 ## Breaking Changes
 
-A breaking change triggers a **major** version bump. Signal it with either:
+A breaking change calls for a **major** version bump in the PR. Signal it with either:
 
 - An exclamation mark after the type: `feat!: remove legacy API`
 - A `BREAKING CHANGE` footer in the commit body

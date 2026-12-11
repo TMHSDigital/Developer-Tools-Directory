@@ -33,7 +33,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Iterable, List, Set
 
-from ..types import Finding, RepoSnapshot
+from ..models import Finding, RepoSnapshot
 
 
 NAME = "required-workflows"

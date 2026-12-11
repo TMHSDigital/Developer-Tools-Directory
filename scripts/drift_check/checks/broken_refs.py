@@ -27,10 +27,9 @@ check; it would duplicate a general markdown link checker.
 from __future__ import annotations
 
 import re
-from pathlib import Path
 from typing import Iterable, List, Tuple
 
-from ..types import Finding, RepoSnapshot
+from ..models import Finding, RepoSnapshot
 
 
 NAME = "broken-refs"

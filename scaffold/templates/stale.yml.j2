@@ -21,3 +21,7 @@ jobs:
           days-before-close: 7
           stale-issue-label: stale
           stale-pr-label: stale
+          exempt-issue-labels: "pinned,security"
+          # Dependabot PRs carry "dependencies"; a closed Dependabot PR is not
+          # re-proposed, so they are never staled or closed.
+          exempt-pr-labels: "pinned,security,dependencies"
