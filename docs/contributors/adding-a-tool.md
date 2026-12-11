@@ -174,7 +174,7 @@ Visit https://tmhsdigital.github.io/Developer-Tools-Directory/ and confirm the n
 | Forgot `git commit -s` | `git commit --amend -s --no-edit && git push --force-with-lease` |
 | Added entry with wrong `type` | Only `cursor-plugin` or `mcp-server` are accepted |
 | Counted `skills` as a string `"6"` | Must be an integer |
-| Set `status: active` without meeting graduation criteria | Start at `beta`; see [`standards/lifecycle.md`](../../standards/lifecycle.md) |
+| Set `status: active` without meeting graduation criteria | Start at `experimental` (the scaffold default) and move to `beta` once the repo has a release tag and a docs site; see [`standards/lifecycle.md`](../../standards/lifecycle.md) |
 | Left placeholder business email in scaffold output | Update `--author-email` or let CI's leak scan catch it |
 
 ## Timeline
