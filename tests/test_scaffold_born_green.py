@@ -257,16 +257,73 @@ def test_action_pins_derived(rendered, label):
     assert f"drift-check@v{major}.{minor}" in drift, (
         f"drift-check.yml not pinned to derived @v{major}.{minor}"
     )
-    if repo_type == "cursor-plugin":
-        release = (repo / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
-        assert f"release-doc-sync@v{major}.{minor}\n" in release, (
-            f"release.yml does not consume derived release-doc-sync@v{major}.{minor}"
-        )
-        # #150: the script ref matches the uses: pin (see
-        # test_meta_action_code_ref_matches_uses_pin for the general check).
-        assert f"meta-repo-ref: v{major}.{minor}\n" in release, (
-            "release.yml meta-repo-ref does not match its uses: pin"
-        )
+    # drift-check's meta-repo-ref is covered by
+    # test_meta_action_code_ref_matches_uses_pin.
+    _ = repo_type
+
+
+# #201: main is protected for everyone, so the release workflow must never
+# write to it. The version is bumped in the PR; CI only tags and releases.
+@pytest.mark.parametrize("label", list(_CASES))
+def test_release_workflow_only_tags(rendered, label):
+    yaml = pytest.importorskip("yaml")
+    text = (rendered[label] / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
+    for forbidden in ("git commit", "git push origin main", "git push origin HEAD", "release-doc-sync"):
+        assert forbidden not in text, f"release.yml must not {forbidden!r}"
+    wf = yaml.safe_load(text)
+    steps = [s for job in wf["jobs"].values() for s in job.get("steps") or []]
+    runs = "\n".join(s.get("run") or "" for s in steps)
+    assert 'git tag "v$v"' in runs and "gh release create" in runs
+
+
+def _run_validate_version(repo: Path) -> subprocess.CompletedProcess:
+    yaml = pytest.importorskip("yaml")
+    wf = yaml.safe_load((repo / ".github" / "workflows" / "validate.yml").read_text(encoding="utf-8"))
+    step = wf["jobs"]["validate-version"]["steps"][-1]
+    bash = shutil.which("bash")
+    if not bash or not shutil.which("python3"):
+        pytest.skip("bash and python3 are needed to run generated workflow steps")
+    return subprocess.run([bash, "-e", "-c", step["run"]], cwd=repo, capture_output=True, text=True,
+                          env={**os.environ, "LC_ALL": "C.UTF-8"})
+
+
+@pytest.mark.parametrize(
+    "path, old, new, message",
+    [
+        ("README.md", "badge/version-0.1.0-", "badge/version-0.1.1-", "README.md version badge"),
+        ("CHANGELOG.md", "## [0.1.0]", "## [0.0.9]", "CHANGELOG.md has no"),
+        ("CLAUDE.md", "**Version:** 0.1.0", "**Version:** 0.2.0", "CLAUDE.md **Version:**"),
+        ("ROADMAP.md", "**Current:** v0.1.0", "**Current:** v0.2.0", "ROADMAP.md **Current:**"),
+    ],
+)
+def test_validate_version_rejects_a_stale_reference(rendered, tmp_path, path, old, new, message):
+    repo = tmp_path / "repo"
+    shutil.copytree(rendered["cursor-plugin"], repo)
+    target = repo / path
+    text = target.read_text(encoding="utf-8")
+    assert old in text, f"test assumes {path} quotes {old!r}"
+    target.write_text(text.replace(old, new, 1), encoding="utf-8")
+    proc = _run_validate_version(repo)
+    assert proc.returncode != 0 and message in proc.stderr, proc.stderr
+
+
+def test_validate_version_accepts_a_consistent_bump(rendered, tmp_path):
+    repo = tmp_path / "repo"
+    shutil.copytree(rendered["cursor-plugin"], repo)
+    manifest = repo / ".cursor-plugin" / "plugin.json"
+    data = json.loads(manifest.read_text(encoding="utf-8"))
+    data["version"] = "0.2.0"
+    manifest.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+    for path, old, new in (
+        ("README.md", "badge/version-0.1.0-", "badge/version-0.2.0-"),
+        ("CHANGELOG.md", "## [0.1.0] - Unreleased", "## [0.2.0] - 2026-12-11\n\n- feature\n\n## [0.1.0] - 2026-12-01"),
+        ("CLAUDE.md", "**Version:** 0.1.0", "**Version:** 0.2.0"),
+        ("ROADMAP.md", "**Current:** v0.1.0", "**Current:** v0.2.0"),
+    ):
+        f = repo / path
+        f.write_text(f.read_text(encoding="utf-8").replace(old, new, 1), encoding="utf-8")
+    proc = _run_validate_version(repo)
+    assert proc.returncode == 0, proc.stderr
 
 
 @pytest.mark.parametrize("label", list(_CASES))

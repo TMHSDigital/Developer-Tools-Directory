@@ -71,7 +71,7 @@ Checks:
 
 `VERSION` is the single source of truth for the meta-repo version. Bump it in the same PR that lands a feature or fix. Conventional commit prefixes are still used for commit messages, but they no longer drive version bumps. The `version-bump-check` job in `validate.yml` enforces that any `feat:` or `fix:` commit also bumps `VERSION` (opt out with `[skip version]` in the commit subject or body for workflow-only changes).
 
-Note: tool repos in the ecosystem use a different model (auto-bump from conventional commits, version stored in `.cursor-plugin/plugin.json`). See `standards/versioning.md` for the tool-repo rules. The meta-repo deviates intentionally because it does not ship as a plugin and the narrative in `ROADMAP.md` is human-authored.
+Note: tool repos follow the same bump-in-the-PR idea, but keep the version in their manifest (`.cursor-plugin/plugin.json` or `package.json`) instead of a `VERSION` file, and their `release.yml` only tags. See `standards/versioning.md` for the tool-repo rules.
 
 Has a concurrency guard -- only one release can run at a time. Commits with `[skip ci]` are ignored.
 
@@ -129,7 +129,7 @@ Array of tool objects. Required fields per entry:
 | `pagesType` | string | `static`, `mkdocs`, or `none` |
 | `hasCI` | bool | Whether the repo has CI workflows |
 
-There is intentionally no per-tool `version` field. Tool repos auto-bump patch on every content merge, so a catalog-pinned patch version re-stales on each tool's next content PR (and is never rendered anywhere - the sync generator and docs site ignore it). The catalog tracks tools by repo and homepage. Do not reintroduce it.
+There is intentionally no per-tool `version` field. Tool repos release often (any PR can bump the version), so a catalog-pinned version re-stales on each tool's next release (and is never rendered anywhere - the sync generator and docs site ignore it). The catalog tracks tools by repo and homepage. Do not reintroduce it.
 
 ### `docs/index.html`
 
