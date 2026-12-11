@@ -590,25 +590,47 @@
       var indexMap={};
 
       function inlineIndex(){var idxEl=document.getElementById('search-index');if(idxEl){try{return JSON.parse(idxEl.textContent)}catch(e){}}return[]}
+      /* Search text: lowercase, with camelCase, snake_case and kebab-case
+         split into words (docker_composeLogs -> "docker compose logs"), so a
+         query matches however a skill or tool name is spelled (#181). The
+         raw lowercase form is kept too, so an exact identifier still hits. */
+      function words(s){
+        s=String(s||'');
+        var split=s.replace(/([a-z0-9])([A-Z])/g,'$1 $2').replace(/[_\-.\/:]+/g,' ');
+        return (s+' '+split).toLowerCase();
+      }
+      function tokens(q){return q.toLowerCase().split(/\s+/).filter(Boolean)}
       function buildIndex(searchIdx){
         indexMap={};
         (searchIdx||[]).forEach(function(entry){
+          var names=[].concat(entry.skills||[],entry.rules||[],entry.mcpTools||[]);
           indexMap[entry.slug]={
-            text:(entry.name+' '+entry.description+' '+(entry.topics||[]).join(' ')+' '+(entry.npm||'')+' '+(entry.skills||[]).join(' ')+' '+(entry.rules||[]).join(' ')+' '+(entry.mcpTools||[]).join(' ')).toLowerCase(),
+            name:words(entry.name),
+            text:words([entry.name,entry.description,(entry.topics||[]).join(' '),entry.npm||'',names.join(' ')].join(' ')),
             skills:(entry.skills||[]),rules:(entry.rules||[]),mcpTools:(entry.mcpTools||[])
           };
         });
         if(!Object.keys(indexMap).length){
           tools.forEach(function(t){
-            indexMap[t.slug]={text:(t.name+' '+t.description+' '+(t.topics||[]).join(' ')+' '+(t.npm||'')).toLowerCase(),skills:[],rules:[],mcpTools:[]};
+            indexMap[t.slug]={text:words([t.name,t.description,(t.topics||[]).join(' '),t.npm||''].join(' ')),skills:[],rules:[],mcpTools:[]};
           });
         }
         apply();
       }
-      function findMatchSource(idx,q){
+      /* The skill, rule or MCP tool name that matches the most query words.
+         Words already in the tool's own name explain themselves, so they do
+         not count ("unity shader" points at the shader skill). */
+      function findMatchSource(idx,toks){
+        var rest=toks.filter(function(t){return !idx.name||idx.name.indexOf(t)===-1});
+        if(rest.length)toks=rest;
         var lists=[['skill',idx.skills||[]],['rule',idx.rules||[]],['MCP tool',idx.mcpTools||[]]];
-        for(var l=0;l<lists.length;l++){var arr=lists[l][1];for(var i=0;i<arr.length;i++){if(arr[i].toLowerCase().indexOf(q)!==-1)return lists[l][0]+': '+arr[i]}}
-        return'';
+        var best='',bestScore=0;
+        for(var l=0;l<lists.length;l++){var arr=lists[l][1];for(var i=0;i<arr.length;i++){
+          var w=words(arr[i]),score=0;
+          for(var k=0;k<toks.length;k++){if(w.indexOf(toks[k])!==-1)score++}
+          if(score>bestScore){bestScore=score;best=lists[l][0]+': '+arr[i]}
+        }}
+        return best;
       }
       function matchesCat(c){
         if(state.cat==='all')return true;
@@ -617,16 +639,18 @@
       }
       function apply(){
         var q=state.q.toLowerCase().trim();
+        var toks=tokens(q);
         var cards=document.querySelectorAll('.tool-card');var shown=0;
         cards.forEach(function(c){
           var hint=c.querySelector('.match-hint');if(hint)hint.remove();
           var ok=matchesCat(c)&&(state.status==='all'||c.dataset.status===state.status);
           var idx=indexMap[c.dataset.slug];
-          if(ok&&q)ok=!!(idx&&idx.text.indexOf(q)!==-1);
+          /* Every word must appear somewhere in the tool's text, in any order. */
+          if(ok&&toks.length)ok=!!(idx&&toks.every(function(t){return idx.text.indexOf(t)!==-1}));
           c.classList.toggle('hidden-card',!ok);
           if(!ok)return;
           shown++;
-          if(q&&idx){var src=findMatchSource(idx,q);if(src){var h=document.createElement('div');h.className='match-hint';h.textContent='Matched: '+src;c.appendChild(h)}}
+          if(toks.length&&idx){var src=findMatchSource(idx,toks);if(src){var h=document.createElement('div');h.className='match-hint';h.textContent='Matched: '+src;c.appendChild(h)}}
         });
         btns.forEach(function(b){var on=b.dataset.filter===state.cat;b.classList.toggle('active',on);b.setAttribute('aria-pressed',on?'true':'false')});
         if(statusSel)statusSel.value=state.status;
