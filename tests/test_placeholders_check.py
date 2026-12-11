@@ -50,7 +50,7 @@ def test_filled_in_repo_is_clean_and_plain_todos_are_ignored(tmp_path):
         text = path.read_text(encoding="utf-8")
         for marker in ("TODO - describe this skill", "TODO - describe this rule"):
             text = text.replace(marker, "Use when working on probes.")
-        text = "\n".join(l for l in text.splitlines() if "TODO:" not in l) + "\nTODO: our own note\n"
+        text = "\n".join(ln for ln in text.splitlines() if "TODO:" not in ln) + "\nTODO: our own note\n"
         path.write_text(text, encoding="utf-8")
     _code, findings = _run(repo, "--placeholders")
     assert not [f for f in findings if f["check"] == "placeholders"]
