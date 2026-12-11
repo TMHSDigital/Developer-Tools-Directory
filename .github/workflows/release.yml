@@ -157,9 +157,16 @@ jobs:
       contents: write
       pull-requests: read
     steps:
+      # v* tags are protected by the "release tags" ruleset, whose only
+      # bypass actor is deploy keys (#281). The GITHUB_TOKEN cannot bypass
+      # rulesets on a user-owned repo, so tag pushes in this job go over SSH
+      # with the write deploy key in RELEASE_TAG_KEY. No other workflow
+      # references that secret; keep it that way. contents: write stays for
+      # `gh release create`, which uses the API, not git.
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
+          ssh-key: ${{ secrets.RELEASE_TAG_KEY }}
 
       - name: Create annotated tag
         env:
