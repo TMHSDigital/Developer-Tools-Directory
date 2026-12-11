@@ -486,6 +486,24 @@ class TestClaude:
         # v1.0.0-beta is left alone because \b stops the match before the dash.
         assert "v1.0.0-beta" in text
 
+    def test_sentence_final_version_is_rewritten(self, tmp_path: Path):
+        """#274: a trailing sentence period must not protect ``vOLD``,
+        while a dot that starts another component still does."""
+        path = tmp_path / "CLAUDE.md"
+        path.write_text(
+            "**Version:** 1.0.0\n\n"
+            "The current release is v1.0.0.\n"
+            "Pinned to v1.0.0.1 and v1.0.01 elsewhere.\n",
+            encoding="utf-8",
+        )
+
+        sync_claude(path, plugin_version="1.2.1", previous_version="1.0.0")
+
+        text = path.read_text(encoding="utf-8")
+        assert "The current release is v1.2.1.\n" in text
+        assert "v1.0.0.1" in text
+        assert "v1.0.01" in text
+
 
 # ---------------------------------------------------------------------------
 # ROADMAP tests

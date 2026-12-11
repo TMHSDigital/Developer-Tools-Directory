@@ -250,10 +250,11 @@ def sync_claude(
     # Pattern 2 & 3: vOLD -> vNEW. Use a negative lookahead instead of \b
     # because \b matches between '0' and '-', which would incorrectly rewrite
     # 'v1.0.0-beta' when previous='1.0.0'. The lookahead refuses any further
-    # version-character follower (digit, dot, dash, letter), so 'v1.0.0' only
-    # matches when it stands alone as a complete version token.
+    # version-character follower (digit, letter, dash, or a dot that starts
+    # another component), so 'v1.0.0' only matches as a complete version
+    # token. A bare dot is allowed: 'is v1.0.0.' ends a sentence (#274).
     if previous_version != plugin_version:
-        v_old_re = re.compile(rf"v{re.escape(previous_version)}(?![\w.\-])")
+        v_old_re = re.compile(rf"v{re.escape(previous_version)}(?![\w\-]|\.\w)")
         text = v_old_re.sub(f"v{plugin_version}", text)
 
     if text == original:
