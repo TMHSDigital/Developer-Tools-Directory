@@ -62,4 +62,4 @@ The `version` field is the **single source of truth** for the project version. T
 5. Updates the README badge to match
 6. Commits with `[skip ci]`, tags, and creates a GitHub Release
 
-Never manually change the version. If you need to force a specific version, do so through the release workflow or by creating a manual tag.
+Do not edit the version for routine releases; the bump comes from your commit types. To force a specific version (for example a deliberate `2.0.0`), change `version` in `plugin.json` in a pull request. The release workflow computes the next version from the value in `plugin.json`, so a manually created tag does not change it: after a hand-made `v2.0.0` tag, the next release would still be cut from `1.x.y`.

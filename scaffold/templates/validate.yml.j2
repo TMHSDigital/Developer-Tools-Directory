@@ -37,7 +37,7 @@ jobs:
           python3 << 'PYEOF'
           import json, re
           m = json.load(open('.cursor-plugin/plugin.json'))
-          required = ['name', 'displayName', 'description', 'version', 'author', 'license', 'skills', 'rules']
+          required = ['name', 'displayName', 'description', 'version', 'author', 'license', 'keywords', 'skills', 'rules']
           missing = [f for f in required if f not in m]
           assert not missing, f'Missing fields: {missing}'
           assert re.match(r'^[a-z0-9]+(-[a-z0-9]+)*$', m['name']), 'name must be lowercase kebab-case'

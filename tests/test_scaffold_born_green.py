@@ -492,6 +492,22 @@ def test_publish_isolates_id_token_from_dependency_code(rendered, label):
     )
 
 
+# #206: generated content follows the standards it is born under.
+@pytest.mark.parametrize("label", [lbl for lbl, c in _CASES.items() if c["type"] == "cursor-plugin"])
+def test_plugin_output_follows_rules_manifest_and_readme_standards(rendered, label):
+    repo = rendered[label]
+    slug = repo.name
+    for rule in (repo / "rules").glob("*.mdc") if (repo / "rules").is_dir() else []:
+        assert rule.name.startswith(f"{slug}-"), f"{rule.name}: rules.md requires <tool-slug>-<topic>.mdc"
+        assert '"**/*"' not in rule.read_text(encoding="utf-8"), f"{rule.name}: rules.md forbids **/* globs"
+    validate = (repo / ".github" / "workflows" / "validate.yml").read_text(encoding="utf-8")
+    assert "'keywords'" in validate, "plugin-manifest.md lists keywords as required"
+    readme = (repo / "README.md").read_text(encoding="utf-8")
+    for section in ("## How It Works", "## Quick Start", "## Features"):
+        assert section in readme, f"readme-template.md requires {section!r}"
+    assert readme.index("## How It Works") < readme.index("## Quick Start") < readme.index("## Features")
+
+
 # Born green means the generated repo's own CI passes on first push, not only
 # the drift checker. Run every shell step of the generated validate.yml
 # against the render (#205: the empty plugin failed its skill check).

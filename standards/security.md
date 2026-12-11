@@ -83,7 +83,7 @@ The directory's `docs/` site has stricter rules because it deploys publicly:
 Tool repos built via `site-template/build_site.py` inherit the same rules:
 
 - No external CDN beyond self-hosted fonts.
-- Data from repo files is rendered as text, not HTML.
+- Data from repo files is rendered as text, not HTML. One documented exception: `site.json` `installSteps` may contain inline HTML (`<code>`, `<strong>`, `<a>`) and is rendered unescaped (see `site-template/SETUP-PROMPT.md`). It is written by the tool repo's own maintainers, so keep it to static markup and never copy untrusted text into it.
 - Markdown is parsed by a vetted library, not `innerHTML`.
 
 ## Contributor security hygiene

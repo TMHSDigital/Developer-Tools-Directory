@@ -12,6 +12,18 @@
 
 {{ description }}
 
+## How It Works
+
+```mermaid
+flowchart LR
+    User[Your request in Cursor] --> Agent[AI agent]
+    Agent --> Skills[Skills: on-demand guidance]
+    Agent --> Rules[Rules: always-on conventions]
+{% if has_mcp %}
+    Agent --> MCP[MCP server tools]
+{% endif %}
+```
+
 ## Quick Start
 
 1. Clone this repository
@@ -20,6 +32,10 @@
 3. Install MCP server dependencies: `cd mcp-server && pip install -r requirements.txt`
 {% endif %}
 4. Start asking the AI agent questions about {{ name | replace(' Developer Tools', '') | replace(' Cursor Plugin', '') }}
+
+## Features
+
+- TODO: list the key capabilities this plugin adds
 
 ## Skills ({{ skill_count }})
 
