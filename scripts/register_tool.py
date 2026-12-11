@@ -35,7 +35,7 @@ for _p in (REPO_ROOT, REPO_ROOT / "site-template", REPO_ROOT / "scaffold"):
         sys.path.insert(0, str(_p))
 
 import aggregate_search  # noqa: E402  (clone + MCP-tool source scan)
-from build_site import _humanize_package_name, load_mcp_tools, parse_rules, parse_skills  # noqa: E402
+from build_site import _humanize_package_name, parse_rules, parse_skills  # noqa: E402
 from scripts import validate_registry as v  # noqa: E402
 from scripts.drift_check.snapshot import _detect_repo_type  # noqa: E402
 
@@ -103,7 +103,7 @@ def _license_from_files(root: Path) -> str:
 def count_content(root: Path) -> dict[str, int]:
     """Skill, rule and MCP-tool counts, measured the same way as
     ``aggregate_search.py --check-counts``."""
-    mcp = load_mcp_tools(root)
+    mcp = aggregate_search.read_mcp_tools(root)  # None when mcp-tools.json is malformed
     return {
         "skills": len(parse_skills(root)),
         "rules": len(parse_rules(root)),

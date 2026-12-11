@@ -8,6 +8,7 @@ build_site.py. Outputs a JSON search index to docs/search-index.json.
 
 import argparse
 import contextlib
+import functools
 import json
 import os
 import re
@@ -72,6 +73,28 @@ def scan_source_tool_names(repo_root: Path) -> list[str]:
     return sorted(names)
 
 
+@functools.lru_cache(maxsize=None)
+def _read_mcp_tools_cached(repo_root: str) -> "tuple[dict, ...] | None":
+    try:
+        return tuple(load_mcp_tools(Path(repo_root)))
+    except (ValueError, OSError) as exc:
+        # One hand-edited or truncated file must not abort the refresh or
+        # the count check for the whole fleet (#267).
+        print(
+            f"warning: {Path(repo_root) / 'mcp-tools.json'} is not valid JSON ({exc}); "
+            "skipping its tool names",
+            file=sys.stderr,
+        )
+        return None
+
+
+def read_mcp_tools(repo_root: Path) -> "list[dict] | None":
+    """mcp-tools.json entries: [] when the file is absent, None (with one
+    warning per repo) when it cannot be read or parsed."""
+    tools = _read_mcp_tools_cached(str(repo_root))
+    return None if tools is None else list(tools)
+
+
 def build_index(
     registry_path: Path,
     repo_dirs: dict[str, Path],
@@ -95,8 +118,10 @@ def build_index(
             continue
         entry["skills"] = [s["name"] for s in parse_skills(repo_root)]
         entry["rules"] = [r["name"] for r in parse_rules(repo_root)]
-        mcp_tools = load_mcp_tools(repo_root)
-        if mcp_tools:
+        mcp_tools = read_mcp_tools(repo_root)
+        if mcp_tools is None:
+            pass  # unreadable manifest: keep the names from the prior index
+        elif mcp_tools:
             entry["mcpTools"] = [t["name"] for t in mcp_tools]
         else:
             entry["mcpTools"] = scan_source_tool_names(repo_root)
@@ -112,7 +137,7 @@ def _checkable_fields(repo_root: Path) -> tuple[str, ...]:
     only authoritative when the repo declares them in mcp-tools.json; the
     source scan is a best-effort fallback for search and can miss tools
     registered through computed names."""
-    if load_mcp_tools(repo_root):
+    if read_mcp_tools(repo_root):
         return COUNT_FIELDS
     return ("skills", "rules")
 
@@ -301,7 +326,7 @@ def _run(args: argparse.Namespace, stack: contextlib.ExitStack) -> int:
 
     index = build_index(args.registry, repo_dirs, existing)
     scanned = {slug for slug, path in repo_dirs.items() if path.is_dir()}
-    no_manifest = sorted(s for s in scanned if not load_mcp_tools(repo_dirs[s]))
+    no_manifest = sorted(s for s in scanned if not read_mcp_tools(repo_dirs[s]))
 
     args.out.parent.mkdir(parents=True, exist_ok=True)
     # Written by sync_from_registry's own renderer, byte-for-byte what sync
