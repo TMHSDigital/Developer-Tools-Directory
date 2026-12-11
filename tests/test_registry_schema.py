@@ -50,6 +50,8 @@ CASES = {
     "http homepage": _with(BASE, homepage="http://example.invalid/"),
     "site without homepage": _with(BASE, homepage=""),
     "unscoped npm": _with(MCP, npm="x"),
+    "scope-only npm": _with(MCP, npm="@tmhs/"),
+    "scope-only npm on experimental": _with(MCP, status="experimental", npm="@tmhs/"),
     "mcp without npm": _with(MCP, npm=...),
     "archetype on plugin": _with(BASE, archetype="deployed-service"),
     "deployed service with npm": _with(MCP, archetype="deployed-service"),
