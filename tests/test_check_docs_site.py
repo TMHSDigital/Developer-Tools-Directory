@@ -14,6 +14,7 @@ from tests.conftest import REPO_ROOT
 def _copy(tmp_path: Path) -> Path:
     root = tmp_path / "site"
     shutil.copytree(REPO_ROOT / "docs", root / "docs")
+    shutil.copytree(REPO_ROOT / "assets", root / "assets")
     return root
 
 
@@ -53,6 +54,23 @@ def test_inline_script_syntax_error_is_caught(tmp_path):
     root = _copy(tmp_path)
     _edit(root, "/* Toast */", "/* Toast */ function (")
     assert any("not valid JavaScript" in e for e in cds.check(root, require_node=True))
+
+
+def test_page_references_assets():
+    page = cds._Page()
+    page.feed((REPO_ROOT / "docs" / "index.html").read_text(encoding="utf-8"))
+    assert {"assets/logo-hero.webp", "assets/favicon-32.png", "assets/logo.png"} <= set(page.assets)
+
+
+@pytest.mark.parametrize("asset", ["logo-hero.webp", "favicon-32.png", "logo.png"])
+def test_missing_referenced_asset_is_caught(tmp_path, asset):
+    """#288: pages.yml copies assets/ at deploy; a renamed or removed asset
+    must fail the check instead of shipping a broken image."""
+    root = _copy(tmp_path)
+    assert cds.check(root) == []
+    (root / "assets" / asset).unlink()
+    errors = cds.check(root)
+    assert f"docs/index.html references assets/{asset}, which is not in the repo's assets/" in errors
 
 
 def test_missing_page_and_files(tmp_path):
