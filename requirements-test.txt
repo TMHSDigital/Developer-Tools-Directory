@@ -7,4 +7,4 @@ PyYAML>=6.0.4,<7.0
 # a repo of each type and runs the drift checker against the output.
 Jinja2>=3.1.6,<4.0
 # jsonschema checks that registry.schema.json agrees with validate_registry.py.
-jsonschema>=4.23,<5.0
+jsonschema>=4.26.0,<5.0
