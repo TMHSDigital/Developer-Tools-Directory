@@ -19,6 +19,7 @@ Notable changes to the Developer Tools Directory meta-repo. The format follows [
 - Drift-check composite action: the checker code comes from the ref the caller pinned in `uses:` (`github.action_ref`), not the floating `v1` tag, so a pin freezes the Python too (#213). With `meta-repo-ref` unset and no ref available it falls back to `v1`, never `main`.
 - Drift-check composite action: `mode: self` fails on errors only by default; warnings are reported for review. `mode: all` still fails on warnings (#248).
 - Drift-check and release-doc-sync composite actions: the `python-version` default is 3.12.
+- `drift-check.yml` runs on the built-in `GITHUB_TOKEN` only; the `DRIFT_CHECK_TOKEN` personal access token is no longer used.
 - Scaffold: generated tool repos bump the version in the PR and `release.yml` only tags (#222); new repos are validated and registered as `experimental` (#226); new mcp-servers use TypeScript 7 and vitest 5 (#256).
 
 ### Security

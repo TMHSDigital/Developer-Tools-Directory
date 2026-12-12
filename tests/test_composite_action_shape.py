@@ -83,15 +83,20 @@ def test_workflow_has_issues_write_permission(workflow_doc):
     assert perms.get("issues") == "write"
 
 
-def test_workflow_token_has_fallback(workflow_doc):
-    """github-token input uses ${{ secrets.DRIFT_CHECK_TOKEN || ... }}"""
+def test_workflow_uses_builtin_token_only(workflow_doc):
+    """The meta-repo drift check runs on the built-in token, never a PAT.
+
+    Every registry repo is public, so GITHUB_TOKEN covers the cross-repo
+    sparse-checkouts and the sticky-issue writes.
+    """
     check_step = next(
         s for s in workflow_doc["jobs"]["check"]["steps"]
         if s.get("uses", "").endswith("drift-check")
     )
-    token = check_step["with"]["github-token"]
-    assert "DRIFT_CHECK_TOKEN" in token
-    assert "GITHUB_TOKEN" in token
+    for key in ("github-token", "issues-token"):
+        token = check_step["with"][key]
+        assert token == "${{ github.token }}", f"{key}: {token}"
+        assert "secrets." not in token
 
 
 def test_action_propagates_checker_exit_code(action_doc):

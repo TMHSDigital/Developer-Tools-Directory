@@ -109,7 +109,7 @@ Auto-labels PRs by changed file paths: `standards/` -> standards, `scaffold/` ->
 
 ### `drift-check.yml` (push to main on checker/standards changes, weekly Monday 13:00 UTC, PRs, dispatch)
 
-Runs the fleet drift checker (`scripts/drift_check/`, via the `.github/actions/drift-check` composite action) against every live registry repo and keeps the "Ecosystem drift report (live)" issue up to date. Pull-request runs and dispatches limited to some repos never touch that issue. Needs the `DRIFT_CHECK_TOKEN` secret (see `docs/drift-check-token-setup.md`).
+Runs the fleet drift checker (`scripts/drift_check/`, via the `.github/actions/drift-check` composite action) against every live registry repo and keeps the "Ecosystem drift report (live)" issue up to date. Pull-request runs and dispatches limited to some repos never touch that issue. Runs on the built-in `GITHUB_TOKEN` only; no PAT (see `docs/drift-check-token-setup.md`).
 
 ### `fleet-counts.yml` (weekly Monday 14:00 UTC, dispatch)
 
