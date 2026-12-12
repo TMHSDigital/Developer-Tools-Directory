@@ -174,6 +174,24 @@ def test_rendered_workflows_use_pinned_majors(tmp_path: Path):
     assert json.loads((repo / "package.json").read_text(encoding="utf-8"))["engines"]["node"] == ">=22.0.0"
 
 
+@pytest.mark.parametrize(
+    "kw",
+    [
+        {"name": "Fence Plugin", "repo_type": "cursor-plugin"},
+        {"name": "Fence Plugin Mcp", "repo_type": "cursor-plugin", "mcp_server": True},
+        {"name": "Fence Server", "repo_type": "mcp-server"},
+    ],
+)
+def test_generated_markdown_fences_are_balanced(tmp_path: Path, kw: dict):
+    repo = _gen(tmp_path / kw["name"], **kw)
+    for path in repo.rglob("*.md"):
+        fences = [line for line in path.read_text(encoding="utf-8").splitlines() if line.startswith("```")]
+        assert len(fences) % 2 == 0, f"{path.relative_to(repo)}: unbalanced fences"
+    contributing = (repo / "CONTRIBUTING.md").read_text(encoding="utf-8")
+    example = "feat: add new skill" if kw["repo_type"] == "cursor-plugin" else "feat: add new tool"
+    assert f'git commit -s -m "{example}"\n```' in contributing
+
+
 def test_registry_entry_has_a_valid_category():
     from scripts.validate_registry import CATEGORIES
 
