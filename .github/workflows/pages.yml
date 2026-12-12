@@ -35,7 +35,7 @@ jobs:
       - name: Copy assets into docs
         run: |
           mkdir -p docs/assets
-          cp -r assets/* docs/assets/ 2>/dev/null || true
+          cp -r assets/. docs/assets/
 
       # The footer date is the date of the deployed commit, stamped at deploy
       # time. It is never computed in the browser, so it cannot claim the

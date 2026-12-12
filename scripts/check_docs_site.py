@@ -5,7 +5,8 @@ existed.
 
 Checks that the page parses, carries the elements its script and the sync
 need, embeds JSON that parses, renders one card per shown tool, loads nothing
-from another origin (no CDN), and that its inline scripts are valid
+from another origin (no CDN), references only files that exist in the repo's
+assets/ (copied into the site at deploy), and that its inline scripts are valid
 JavaScript (``node --check``; required in CI with ``--require-node``).
 
 Usage: python scripts/check_docs_site.py [--root DIR] [--require-node]
@@ -45,6 +46,11 @@ _FETCHING = {("script", "src"), ("link", "href"), ("img", "src"), ("iframe", "sr
 _FETCHING_RELS = {"stylesheet", "preload", "modulepreload", "prefetch", "preconnect",
                   "dns-prefetch", "icon", "apple-touch-icon", "manifest"}
 _EXTERNAL = re.compile(r"^(?:[a-z][a-z0-9+.-]*:)?//", re.IGNORECASE)
+# Pages copies the repo's assets/ into the site at deploy time (pages.yml), so
+# a reference to assets/<file>, relative or under the site URL, must name a
+# file in assets/ or the live page shows a broken image (#288).
+SITE_URL = "https://tmhsdigital.github.io/Developer-Tools-Directory/"
+_ASSET_ATTRS = {"src", "href", "content"}
 
 
 class _Page(HTMLParser):
@@ -55,6 +61,7 @@ class _Page(HTMLParser):
         self.inline_scripts: list[str] = []
         self.cards = 0
         self.external: list[str] = []
+        self.assets: list[str] = []
         self._script: "tuple[str | None, bool] | None" = None
         self._buf = ""
 
@@ -65,6 +72,10 @@ class _Page(HTMLParser):
         if "tool-card" in (a.get("class") or "").split():
             self.cards += 1
         for name, value in attrs:
+            if name in _ASSET_ATTRS and value:
+                rel = value[len(SITE_URL):] if value.startswith(SITE_URL) else value
+                if rel.startswith("assets/"):
+                    self.assets.append(rel.split("?", 1)[0].split("#", 1)[0])
             if (tag, name) in _FETCHING and value and _EXTERNAL.match(value):
                 # <link rel="canonical"> and friends do not load anything.
                 rels = set((a.get("rel") or "").lower().split())
@@ -132,6 +143,10 @@ def check(root: Path, require_node: bool = False) -> list[str]:
 
     for ref in page.external:
         errors.append(f"docs/index.html loads a resource from another origin: {ref}")
+
+    for ref in sorted(set(page.assets)):
+        if not (root / ref).is_file():
+            errors.append(f"docs/index.html references {ref}, which is not in the repo's assets/")
 
     if not page.inline_scripts:
         errors.append("docs/index.html has no inline page script")
