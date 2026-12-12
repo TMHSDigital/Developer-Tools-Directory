@@ -20,10 +20,10 @@ jobs:
     timeout-minutes: 5
     if: "!contains(github.event.head_commit.message, '[skip ci]')"
     outputs:
-      should-release: ${{ steps.compare.outputs.should-release }}
+      should-release: ${{ steps.compare.outputs.should-release == 'true' || steps.resume.outputs.missing == 'true' }}
       version: ${{ steps.compare.outputs.version }}
       tag: ${{ steps.compare.outputs.tag }}
-      previous-tag: ${{ steps.compare.outputs.previous-tag }}
+      previous-tag: ${{ steps.resume.outputs.previous-tag || steps.compare.outputs.previous-tag }}
       prerelease: ${{ steps.compare.outputs.prerelease }}
     steps:
       - uses: actions/checkout@v7
@@ -147,6 +147,36 @@ jobs:
             echo "previous-tag=$LATEST_TAG"
           } >> "$GITHUB_OUTPUT"
 
+      # A run that failed after pushing the tag (for example `gh release
+      # create` hit an API error) leaves a tag with no release, and the
+      # compare step above then sees VERSION == latest tag and no-ops forever.
+      # When the latest tag has no GitHub Release, resume it: the release job
+      # skips the existing tag and finishes the rest (#287). Any lookup error
+      # other than 404 fails rather than guessing.
+      - name: Resume a release whose tag exists without a GitHub Release
+        id: resume
+        if: steps.compare.outputs.should-release == 'false'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.compare.outputs.tag }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if err="$(gh api "repos/${GITHUB_REPOSITORY}/releases/tags/${TAG}" --silent 2>&1)"; then
+            echo "Release $TAG exists; nothing to resume."
+            exit 0
+          fi
+          if ! printf '%s' "$err" | grep -q 'HTTP 404'; then
+            echo "::error::could not look up the GitHub Release for $TAG: $err"
+            exit 1
+          fi
+          PREV="$(git -c versionsort.suffix=- for-each-ref --sort=-v:refname --format='%(refname:short)' 'refs/tags/v[0-9]*.[0-9]*.[0-9]*' | grep -vxF "$TAG" | head -n1 || true)"
+          echo "::warning::Tag $TAG exists but has no GitHub Release (an earlier run stopped part-way); resuming the release."
+          {
+            echo "missing=true"
+            echo "previous-tag=$PREV"
+          } >> "$GITHUB_OUTPUT"
+
   release:
     name: Tag and release
     needs: check-version
@@ -175,6 +205,11 @@ jobs:
           set -euo pipefail
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          # A resumed release (#287) already has its tag; never move it.
+          if git rev-parse -q --verify "refs/tags/$TAG" >/dev/null; then
+            echo "Tag $TAG already exists; resuming the release without re-tagging."
+            exit 0
+          fi
           git tag -a "$TAG" -m "Release $TAG"
           git push origin "$TAG"
 
@@ -244,7 +279,7 @@ jobs:
             {
               echo "## Changes since $PREV_TAG"
               echo ""
-              git log "$PREV_TAG..HEAD" --pretty=format:'- %s (%h)' --no-merges
+              git log "$PREV_TAG..$TAG" --pretty=format:'- %s (%h)' --no-merges
               echo ""
               echo ""
               echo "**Full Changelog**: https://github.com/${GITHUB_REPOSITORY}/compare/${PREV_TAG}...${TAG}"

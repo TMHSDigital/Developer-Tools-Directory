@@ -10,5 +10,6 @@ Notable changes to the Developer Tools Directory meta-repo. The format follows [
 
 ### Fixed
 
+- Meta `release.yml` resumes a release whose tag was pushed but whose GitHub Release was never created (a run that failed part-way), instead of treating it as released and no-oping on every later run (#287).
 - Meta `release.yml` fails, listing the commits, when a `feat:` or `fix:` lands under an already-released `VERSION` (two PRs made the same bump), instead of shipping it in no release (#282).
 - Scaffolded tool-repo `release.yml` (cursor-plugin, mcp-server and deployed-service) does the same: when the tag for the current version exists, a `feat:` or `fix:` without `[skip version]` after it fails the run (#282). Existing tool repos pick this up only when their workflows are re-aligned with the template.
