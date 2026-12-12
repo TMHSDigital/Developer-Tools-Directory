@@ -186,6 +186,7 @@ Open `docs/index.html` in a browser. The page embeds all its data (cards, stats,
 - `safety-scan` job: blocks leaked business emails, drive-letter paths, unsafe DOM sinks (`innerHTML`/`eval` in `docs/`), and committed credential files
 - `version-bump-check` job (PR only): requires a `VERSION` bump when the PR title or any commit is `feat:` or `fix:` (the title matters because squash merges use it as the commit subject); opt out with `[skip version]`
 - `test-drift-check` job: runs `ruff check` and the full pytest suite on Python 3.11 to 3.13 (required check `Run drift_check tests`)
+- `test-windows` job: the pytest suite on `windows-latest`, Python 3.12 (not a required check)
 
 ### Release workflow
 

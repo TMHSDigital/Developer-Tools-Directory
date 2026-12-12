@@ -375,8 +375,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # 3.11 is the default of both composite actions every fleet repo
-        # consumes (#165); 3.12 is what this repo's workflows use.
+        # 3.11 is the floor the README claims; 3.12 is the default of both
+        # composite actions every fleet repo consumes and of this repo's
+        # own workflows.
         python: ["3.11", "3.12", "3.13"]
     steps:
       - uses: actions/checkout@v7
@@ -401,6 +402,30 @@ jobs:
           # instead of letting importorskip silently drop whole modules.
           DTD_REQUIRE_TEST_DEPS: "1"
         run: pytest tests/ -v -rs
+
+  # The scripts are run on Windows too (.gitattributes, #127, #219), so the
+  # suite runs there on one Python version (#290). Not part of the required
+  # aggregator below; Windows-only failures show here instead of by hand.
+  test-windows:
+    permissions:
+      contents: read
+    name: Tests (Windows, Python 3.12)
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Install test dependencies
+        run: pip install -r requirements-test.txt
+
+      - name: Run tests
+        env:
+          DTD_REQUIRE_TEST_DEPS: "1"
+        run: pytest tests/ -rs
 
   # Keeps the required status check name "Run drift_check tests": passes
   # only when every matrix leg passed.
