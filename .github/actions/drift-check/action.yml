@@ -49,7 +49,7 @@ inputs:
     required: false
     default: 'gh-summary'
   github-token:
-    description: 'GitHub token for cross-repo sparse-checkout in mode=all. Optional for mode=self. Typically a fine-grained PAT (DRIFT_CHECK_TOKEN) with Contents:Read on every registry repo.'
+    description: 'GitHub token for cross-repo sparse-checkout in mode=all. Optional for mode=self. The workflow GITHUB_TOKEN is enough while every registry repo is public; a private repo needs a token with Contents:Read on it.'
     required: false
     default: ''
   issues-token:

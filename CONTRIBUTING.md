@@ -178,8 +178,8 @@ See [`standards/versioning.md`](standards/versioning.md).
 The checker runs automatically: on push to `main` (when checker code
 or standards change), weekly on schedule, and on demand via
 `workflow_dispatch`. See [`docs/drift-check-token-setup.md`](docs/drift-check-token-setup.md)
-for the `DRIFT_CHECK_TOKEN` configuration that enables cross-repo
-sparse-checkout.
+for how the cross-repo sparse-checkout authenticates (the built-in
+`GITHUB_TOKEN`; no secret to configure).
 
 For local runs:
 

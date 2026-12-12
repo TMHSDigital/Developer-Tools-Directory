@@ -61,15 +61,14 @@ jobs:
         with:
           mode: all
           format: gh-summary
-          # DRIFT_CHECK_TOKEN provides cross-repo Contents:Read on every
-          # live tool repo in registry.json. GITHUB_TOKEN is the fallback for self-only runs
-          # where remote sparse-checkout is not needed.
-          github-token: ${{ secrets.DRIFT_CHECK_TOKEN || secrets.GITHUB_TOKEN }}
-          # GITHUB_TOKEN with the workflow's issues:write permission is
-          # used for sticky-issue ops because fine-grained PATs may lack
-          # GraphQL updateIssue (only REST createIssue), causing 'edit'
-          # to fail after the first 'create' succeeded.
-          issues-token: ${{ secrets.GITHUB_TOKEN }}
+          # Every registry repo is public, so the built-in token is enough
+          # for the cross-repo sparse-checkouts (and the checker retries a
+          # public repo without credentials if a token is refused). No PAT:
+          # a private registry repo would need a GitHub App token here.
+          github-token: ${{ github.token }}
+          # Sticky-issue writes use the same token, with the job's
+          # issues: write permission.
+          issues-token: ${{ github.token }}
           # Only the meta-repo's own main-branch, scheduled and full
           # dispatch runs upsert the sticky issue. Pull-request runs execute
           # unmerged checker code and must never rewrite or close the live
