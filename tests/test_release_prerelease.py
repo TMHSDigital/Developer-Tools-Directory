@@ -3,14 +3,13 @@ release, and a prerelease never moves the floating tags. Runs the real
 "Read VERSION and compare with latest tag" step under bash."""
 from __future__ import annotations
 
-import os
 import shutil
 import subprocess
 from pathlib import Path
 
 import pytest
 
-from tests.conftest import REPO_ROOT
+from tests.conftest import REPO_ROOT, git, git_env
 
 yaml = pytest.importorskip("yaml")
 
@@ -22,7 +21,7 @@ def _step(job: str, name: str) -> dict:
 
 
 def _git(repo: Path, *args: str) -> None:
-    subprocess.run(["git", *args], cwd=repo, check=True, capture_output=True)
+    git(repo, *args)
 
 
 def _compare(tmp_path: Path, tags: list[str], version: str) -> tuple[int, dict, str]:
@@ -32,14 +31,13 @@ def _compare(tmp_path: Path, tags: list[str], version: str) -> tuple[int, dict, 
     repo = tmp_path / "repo"
     repo.mkdir()
     _git(repo, "init", "-q")
-    _git(repo, "-c", "user.name=t", "-c", "user.email=t@example.invalid",
-         "commit", "-q", "--allow-empty", "-m", "init")
+    _git(repo, "commit", "-q", "--allow-empty", "-m", "init")
     for tag in tags:
         _git(repo, "tag", tag)
     (repo / "VERSION").write_text(version + "\n", encoding="utf-8")
     out = tmp_path / "out.txt"
     out.write_text("", encoding="utf-8")
-    env = {**os.environ, "GITHUB_OUTPUT": str(out)}
+    env = git_env(GITHUB_OUTPUT=str(out))
     script = _step("check-version", "Read VERSION and compare with latest tag")["run"]
     proc = subprocess.run([bash, "-c", script], cwd=repo, env=env, capture_output=True, text=True)
     outputs = dict(line.split("=", 1) for line in out.read_text(encoding="utf-8").splitlines() if "=" in line)

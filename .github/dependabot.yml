@@ -22,3 +22,6 @@ updates:
     groups:
       pip-minor-patch:
         update-types: ["minor", "patch"]
+        # A ruff minor can add lint rules that fail CI; keep its bump in its
+        # own PR so it cannot hold back the other pip updates.
+        exclude-patterns: ["ruff"]

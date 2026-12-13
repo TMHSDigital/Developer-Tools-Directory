@@ -34,4 +34,9 @@ updates:
     directory: "/mcp-server"
     schedule:
       interval: "weekly"
+    ignore:
+      # requirements.txt pins mcp<2 on purpose; a 2.x SDK is a deliberate,
+      # manual upgrade, not a weekly bump.
+      - dependency-name: "mcp"
+        update-types: ["version-update:semver-major"]
 {% endif %}

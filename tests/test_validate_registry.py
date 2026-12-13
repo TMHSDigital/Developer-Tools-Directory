@@ -172,3 +172,104 @@ def test_main_rejects_malformed_json(tmp_path, capsys):
 def test_main_rejects_a_missing_file(tmp_path, capsys):
     assert vr.main(["x", str(tmp_path / "nope.json")]) == 1
     assert "cannot read" in capsys.readouterr().err
+
+
+# ------------------ #349: unknown and retired fields ------------------------
+
+
+def test_unknown_field_rejected():
+    assert any("unknown field 'catgory'" in e for e in _errors_for(catgory="ai"))
+
+
+def test_version_field_rejected_by_name():
+    errors = _errors_for(version="1.0.0")
+    assert any("field 'version' is not allowed" in e for e in errors)
+
+
+# ------------------ #350: a real CLI ---------------------------------------
+
+
+def test_help_prints_usage(capsys):
+    with pytest.raises(SystemExit) as exc:
+        vr.main(["x", "--help"])
+    assert exc.value.code == 0
+    assert "usage:" in capsys.readouterr().out
+
+
+# ------------------ #361: deprecation ---------------------------------------
+
+
+def test_deprecated_needs_a_sunset():
+    errors = _errors_for(status="deprecated")
+    assert any("needs deprecation.sunset" in e for e in errors)
+    assert _errors_for(status="deprecated", deprecation={"sunset": "2027-06-30"}) == []
+
+
+def test_deprecation_kept_when_archived_but_not_allowed_on_active():
+    assert _errors_for(status="archived", deprecation={"sunset": "2027-06-30"}) == []
+    errors = _errors_for(deprecation={"sunset": "2027-06-30"})
+    assert any("deprecation is only valid when status is" in e for e in errors)
+
+
+@pytest.mark.parametrize("dep, message", [
+    ({"sunset": "June 2027"}, "sunset must be a YYYY-MM-DD date"),
+    ({"sunset": "2027-02-30"}, "sunset must be a YYYY-MM-DD date"),
+    ({}, "deprecation.sunset is required"),
+    ({"sunset": "2027-06-30", "replacement": ""}, "replacement must be a non-empty slug"),
+    ({"sunset": "2027-06-30", "note": "x"}, "unknown field 'deprecation.note'"),
+    ({"sunset": "2027-06-30", "replacement": "nope"}, "'nope' is not a registry slug"),
+    ({"sunset": "2027-06-30", "replacement": "sample"}, "cannot name itself"),
+])
+def test_bad_deprecation_rejected(dep, message):
+    assert any(message in e for e in _errors_for(status="deprecated", deprecation=dep))
+
+
+def test_deprecation_replacement_names_another_entry():
+    old = _entry(status="deprecated", deprecation={"sunset": "2027-06-30", "replacement": "new"})
+    new = _entry(slug="new", repo="TMHSDigital/New")
+    assert vr.validate([old, new]) == []
+
+
+# ------------------ #320: lifecycle transitions against a base --------------
+
+
+@pytest.mark.parametrize("before, after", [
+    ("experimental", "beta"), ("beta", "active"), ("active", "maintenance"),
+    ("active", "deprecated"), ("maintenance", "deprecated"), ("deprecated", "archived"),
+    ("active", "active"),
+])
+def test_allowed_transitions(before, after):
+    assert vr.lifecycle_errors([_entry(status=before)], [_entry(status=after)]) == []
+
+
+@pytest.mark.parametrize("before, after", [
+    ("experimental", "active"), ("active", "archived"), ("archived", "active"),
+    ("beta", "experimental"), ("maintenance", "active"),
+])
+def test_disallowed_transitions(before, after):
+    errors = vr.lifecycle_errors([_entry(status=before)], [_entry(status=after)])
+    assert len(errors) == 1 and "%s -> %s" % (before, after) in errors[0]
+
+
+def test_removal_rejected_but_rename_and_new_entries_allowed():
+    assert any("removed from the registry" in e for e in vr.lifecycle_errors([_entry()], []))
+    renamed = _entry(slug="renamed")
+    assert vr.lifecycle_errors([_entry()], [renamed]) == []
+    assert vr.lifecycle_errors([], [_entry(status="active")]) == []
+
+
+def test_main_base_and_override(tmp_path, capsys):
+    base = tmp_path / "base.json"
+    base.write_text(json.dumps([_entry(status="experimental")]), encoding="utf-8")
+    head = tmp_path / "head.json"
+    head.write_text(json.dumps([_entry(status="active")]), encoding="utf-8")
+    assert vr.main(["x", str(head), "--base", str(base)]) == 1
+    assert "experimental -> active" in capsys.readouterr().err
+    assert vr.main(["x", str(head), "--base", str(base), "--allow-lifecycle-override"]) == 0
+    assert "::warning::" in capsys.readouterr().err
+    assert vr.main(["x", str(head), "--base", str(tmp_path / "missing.json")]) == 1
+
+
+def test_transitions_cover_every_status():
+    assert set(vr.TRANSITIONS) == set(vr.STATUSES)
+    assert all(t <= vr.VALID_STATUS for t in vr.TRANSITIONS.values())
