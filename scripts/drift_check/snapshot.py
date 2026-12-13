@@ -25,21 +25,19 @@ import base64
 import contextlib
 import json
 import os
-import shutil
-import stat
 import subprocess
 import sys
 import tempfile
 from pathlib import Path
 from typing import Dict, Iterator, Optional, Tuple
 
+from ..fleet_repo import detect_repo_type, rmtree
 from .pragma import extract_pragmas
 from .signals import detect_signal
 from .models import (
     DriftConfig,
     FileSnapshot,
     RepoSnapshot,
-    RepoType,
     Version,
 )
 
@@ -52,7 +50,7 @@ SPARSE_PATHS = (
     "skills",
     "rules",
     ".cursor-plugin",  # plugin.json -> cursor-plugin positive marker
-    "package.json",  # mcp-server positive marker (see _detect_repo_type)
+    "package.json",  # mcp-server positive marker (see scripts/fleet_repo.py)
     ".github/workflows",  # workflow presence for the required-workflows check
     ".drift-check.json",  # optional deployed-service archetype declaration
 )
@@ -80,36 +78,6 @@ def list_meta_standards(meta_repo_path: Path) -> frozenset[str]:
         p.name for p in std_dir.iterdir()
         if p.is_file() and p.suffix.lower() == ".md"
     )
-
-
-def _detect_repo_type(repo_path: Path) -> RepoType:
-    """Detect repo type from POSITIVE per-type manifest markers only.
-
-    Each type is keyed on a manifest file the scaffold always writes for
-    that type, never on incidental directory presence:
-
-    * ``.cursor-plugin/plugin.json`` present -> ``cursor-plugin``
-    * else ``package.json`` present -> ``mcp-server`` (the mcp-server's own
-      manifest and version source of truth; ``publish.yml`` reads it)
-    * otherwise -> ``unknown``
-
-    The order matters: a cursor-plugin that also ships a ``package.json``
-    (build tooling, an MCP companion) is still a cursor-plugin because its
-    ``plugin.json`` is checked first.
-
-    History (DTD, PR #74 follow-up): detection previously inferred
-    mcp-server from the ABSENCE of ``skills/`` and ``rules/`` plus a
-    ``CLAUDE.md`` (which both types carry). That negative heuristic
-    silently reclassified an mcp-server rendered WITH ``skills/`` as
-    ``unknown``, dropping required-workflow enforcement. Keying on a
-    positive manifest marker removes that fragility: an mcp-server is an
-    mcp-server regardless of which optional directories it happens to have.
-    """
-    if (repo_path / ".cursor-plugin" / "plugin.json").is_file():
-        return "cursor-plugin"
-    if (repo_path / "package.json").is_file():
-        return "mcp-server"
-    return "unknown"
 
 
 def _load_archetype(repo_path: Path) -> Tuple[Optional[str], Optional[str]]:
@@ -209,7 +177,7 @@ def _build_snapshot_from_path(
     """Shared core: turn a directory tree into a ``RepoSnapshot``. Used by
     both ``build_local_snapshot`` and ``build_remote_snapshot`` so both
     callers produce byte-identical snapshots given identical content."""
-    repo_type = _detect_repo_type(repo_path)
+    repo_type = detect_repo_type(repo_path)
     if repo_type == "unknown":
         warn_stream.write(
             f"warning: repo {slug} at {repo_path} has no cursor-plugin "
@@ -286,7 +254,15 @@ def build_local_snapshot(
 # ---------------------------------------------------------------------------
 
 
-GIT_TIMEOUT_SECONDS = 300
+# Per git call. A clone of the sparse fleet paths takes seconds; a call
+# still running after two minutes is stalled, and a stalled repo must not
+# eat the job's whole budget (#307).
+GIT_TIMEOUT_SECONDS = 120
+
+
+class RemoteSnapshotTimeout(RemoteSnapshotError):
+    """A git call hit ``GIT_TIMEOUT_SECONDS``. Not an auth failure, so the
+    anonymous retry is skipped: it would only stall again (#307)."""
 
 
 def _git_auth_env(token: str) -> dict[str, str]:
@@ -332,10 +308,14 @@ def _run_git(
             env=full_env,
             capture_output=True,
             text=True,
+            # git output is UTF-8 and only reaches error messages; never let
+            # the Windows locale code page garble or reject it (#308).
+            encoding="utf-8",
+            errors="replace",
             timeout=GIT_TIMEOUT_SECONDS,
         )
     except subprocess.TimeoutExpired:
-        raise RemoteSnapshotError(
+        raise RemoteSnapshotTimeout(
             _redact(f"git {' '.join(args)} timed out after {GIT_TIMEOUT_SECONDS}s", redact)
         ) from None
     if check and result.returncode != 0:
@@ -347,23 +327,6 @@ def _run_git(
             )
         )
     return result
-
-
-def _force_remove_readonly(func, path, _exc) -> None:
-    """rmtree error hook: git pack files are read-only on Windows, so clear
-    the bit and retry once."""
-    try:
-        os.chmod(path, stat.S_IWRITE)
-        func(path)
-    except OSError:
-        pass
-
-
-def _rmtree(path: Path) -> None:
-    if sys.version_info >= (3, 12):
-        shutil.rmtree(path, onexc=_force_remove_readonly)
-    else:  # pragma: no cover - older interpreters
-        shutil.rmtree(path, onerror=_force_remove_readonly)
 
 
 @contextlib.contextmanager
@@ -395,11 +358,15 @@ def _sparse_clone(
         else:
             try:
                 _run_git(clone_args, env=_git_auth_env(token), redact=(token,))
+            except RemoteSnapshotTimeout:
+                # A stalled network is not a rejected token: retrying
+                # anonymously would only stall a second time (#307).
+                raise
             except RemoteSnapshotError as auth_exc:
                 # An expired or revoked token must not take the public fleet
                 # down with it (#260): retry once without credentials. A
                 # private repo still fails, with the original error.
-                _rmtree(tmp)
+                rmtree(tmp)
                 tmp.mkdir()
                 try:
                     _run_git(clone_args)
@@ -421,7 +388,7 @@ def _sparse_clone(
         )
         yield tmp
     finally:
-        _rmtree(tmp)
+        rmtree(tmp)
 
 
 def build_remote_snapshot(

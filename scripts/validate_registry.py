@@ -4,11 +4,20 @@
 Runs in CI (validate.yml) and is importable by tests. Exits 1 and prints
 GitHub ``::error::`` annotations when any entry is invalid.
 
-Usage: python scripts/validate_registry.py [path/to/registry.json]
+Usage:
+  python scripts/validate_registry.py [path/to/registry.json]
+  python scripts/validate_registry.py --base base-registry.json [--allow-lifecycle-override]
+
+``--base`` also compares the registry with an earlier copy (CI passes the
+pull request base's registry.json) and rejects removed entries and status
+changes that standards/lifecycle.md does not allow (#320).
 """
 from __future__ import annotations
 
+import argparse
+import datetime
 import json
+import re
 import sys
 from pathlib import Path
 from typing import Any
@@ -33,7 +42,21 @@ SCHEMA: dict[str, type] = {
     "pagesType": str,
     "hasCI": bool,
 }
-OPTIONAL: dict[str, type] = {"npm": str, "archetype": str, "category": str}
+OPTIONAL: dict[str, type] = {
+    "npm": str, "archetype": str, "category": str, "deprecation": dict,
+}
+# Fields that must never come back. A per-tool version re-stales on every tool
+# release, so the catalog tracks tools by repo and homepage instead (CLAUDE.md).
+FORBIDDEN_FIELDS: dict[str, str] = {
+    "version": "the registry tracks tools by repo and homepage, not by version",
+}
+# deprecation: {"sunset": "YYYY-MM-DD", "replacement": "<slug>"} (#361).
+# Required while a tool is deprecated, kept when it is archived, and not
+# allowed on any other status. replacement is optional (lifecycle.md: "the
+# replacement (if any)") and names another registry entry by slug.
+DEPRECATION_FIELDS: dict[str, type] = {"sunset": str, "replacement": str}
+DEPRECATION_STATUSES = ("deprecated", "archived")
+_DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 VALID_TYPES = {"cursor-plugin", "mcp-server"}
 # Lifecycle statuses, in lifecycle order (standards/lifecycle.md). Every
 # status set used anywhere is derived here (#171).
@@ -44,6 +67,18 @@ VALID_STATUS = frozenset(STATUSES)
 COUNTED_STATUSES = VALID_STATUS - {"archived"}
 # Still maintained in some form: checked by the fleet drift run (--all).
 FLEET_LIVE_STATUSES = VALID_STATUS - {"deprecated", "archived"}
+# Allowed status changes between two versions of the registry, the table in
+# standards/lifecycle.md "Transitions". Keeping a status is always allowed;
+# archived is final. CI enforces this on pull requests (--base, #320).
+TRANSITIONS: dict[str, frozenset[str]] = {
+    "experimental": frozenset({"beta"}),
+    "beta": frozenset({"active"}),
+    "active": frozenset({"maintenance", "deprecated"}),
+    "maintenance": frozenset({"deprecated"}),
+    "deprecated": frozenset({"archived"}),
+    "archived": frozenset(),
+}
+LIFECYCLE_OVERRIDE_TOKEN = "[lifecycle-override]"
 VALID_PAGES = {"static", "mkdocs", "none"}
 VALID_ARCHETYPES = {"deployed-service"}
 VALID_LICENSES = {"CC-BY-NC-ND-4.0", "CC-BY-NC-ND-4.0 AND MIT", "MIT", "Apache-2.0"}
@@ -96,6 +131,19 @@ def json_schema() -> dict[str, Any]:
     props["npm"]["pattern"] = "^" + NPM_SCOPE + "."
     props["category"]["description"] = "Catalog filter chip; defaults to %s." % DEFAULT_CATEGORY
     props["status"]["description"] = "Lifecycle status (standards/lifecycle.md)."
+    props["deprecation"] = {
+        "type": "object",
+        "description": (
+            "Sunset date and replacement slug; required while status is "
+            "deprecated (standards/lifecycle.md)."
+        ),
+        "required": ["sunset"],
+        "properties": {
+            "sunset": {"type": "string", "pattern": _DATE.pattern},
+            "replacement": {"type": "string", "minLength": 1},
+        },
+        "additionalProperties": False,
+    }
 
     def when(cond: dict[str, Any], then: dict[str, Any]) -> dict[str, Any]:
         return {"if": cond, "then": then}
@@ -121,6 +169,14 @@ def json_schema() -> dict[str, Any]:
             },
             {"required": ["npm"], "properties": {"npm": {"minLength": len(NPM_SCOPE) + 1}}},
         ),
+        when(
+            {"properties": {"status": {"const": "deprecated"}}, "required": ["status"]},
+            {"required": ["deprecation"]},
+        ),
+        when(
+            {"required": ["deprecation"]},
+            {"properties": {"status": {"enum": list(DEPRECATION_STATUSES)}}},
+        ),
     ]
     return {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -135,6 +191,8 @@ def json_schema() -> dict[str, Any]:
             "type": "object",
             "required": list(SCHEMA),
             "properties": props,
+            # Unknown keys are typos or retired fields (#349).
+            "additionalProperties": False,
             "allOf": rules,
         },
     }
@@ -168,6 +226,12 @@ def validate(data: Any) -> list[str]:
         for field, expected in OPTIONAL.items():
             if field in tool and not isinstance(tool[field], expected):
                 errors.append("%s: optional '%s' must be %s" % (label, field, expected.__name__))
+        for field in tool:
+            if field in FORBIDDEN_FIELDS:
+                errors.append("%s: field '%s' is not allowed (%s)" % (label, field, FORBIDDEN_FIELDS[field]))
+            elif field not in SCHEMA and field not in OPTIONAL:
+                errors.append("%s: unknown field '%s'" % (label, field))
+        errors.extend(_deprecation_errors(label, tool))
 
         for field in COUNT_FIELDS:
             value = tool.get(field)
@@ -232,17 +296,146 @@ def validate(data: Any) -> list[str]:
                 if tool.get("status") != "experimental":
                     errors.append("%s: mcp-server entries must have a non-empty npm field" % label)
 
+    slugs = {t.get("slug") for t in data if isinstance(t, dict)}
+    for i, tool in enumerate(data):
+        if not isinstance(tool, dict):
+            continue
+        dep = tool.get("deprecation")
+        if isinstance(dep, dict) and isinstance(dep.get("replacement"), str):
+            replacement = dep["replacement"]
+            label = "Entry %d (%s)" % (i, tool.get("name", "?"))
+            if replacement == tool.get("slug"):
+                errors.append("%s: deprecation.replacement cannot name itself" % label)
+            elif replacement and replacement not in slugs:
+                errors.append(
+                    "%s: deprecation.replacement '%s' is not a registry slug" % (label, replacement)
+                )
+
     return errors
 
 
-def main(argv: list[str]) -> int:
-    path = Path(argv[1]) if len(argv) > 1 else REPO_ROOT / "registry.json"
+def _deprecation_errors(label: str, tool: dict[str, Any]) -> list[str]:
+    """The deprecation object's own rules (#361); the replacement slug is
+    checked against the whole registry in :func:`validate`."""
+    status = tool.get("status")
+    if "deprecation" not in tool:
+        if status == "deprecated":
+            return ["%s: a deprecated entry needs deprecation.sunset (standards/lifecycle.md)" % label]
+        return []
+    if status not in DEPRECATION_STATUSES:
+        return [
+            "%s: deprecation is only valid when status is %s"
+            % (label, " or ".join(DEPRECATION_STATUSES))
+        ]
+    dep = tool["deprecation"]
+    if not isinstance(dep, dict):
+        return []  # the type error is reported with the other optional fields
+    errors = []
+    for key in dep:
+        if key not in DEPRECATION_FIELDS:
+            errors.append("%s: unknown field 'deprecation.%s'" % (label, key))
+    sunset = dep.get("sunset")
+    if sunset is None:
+        errors.append("%s: deprecation.sunset is required" % label)
+    elif not isinstance(sunset, str) or not _DATE.match(sunset) or not _is_date(sunset):
+        errors.append("%s: deprecation.sunset must be a YYYY-MM-DD date" % label)
+    replacement = dep.get("replacement")
+    if "replacement" in dep and not (isinstance(replacement, str) and replacement):
+        errors.append("%s: deprecation.replacement must be a non-empty slug" % label)
+    return errors
+
+
+def _is_date(value: str) -> bool:
     try:
-        data = json.loads(path.read_text(encoding="utf-8"))
+        datetime.date.fromisoformat(value)
+    except ValueError:
+        return False
+    return True
+
+
+def lifecycle_errors(base: Any, head: Any) -> list[str]:
+    """Status changes and removals between *base* and *head* that
+    standards/lifecycle.md does not allow (#320). Entries are matched by
+    slug, then by repo, so renaming one of the two is not a removal. New
+    entries are not checked here."""
+    if not isinstance(base, list) or not isinstance(head, list):
+        return []
+    by_slug: dict[str, dict[str, Any]] = {}
+    by_repo: dict[str, dict[str, Any]] = {}
+    for tool in head:
+        if isinstance(tool, dict):
+            if isinstance(tool.get("slug"), str):
+                by_slug[tool["slug"]] = tool
+            if isinstance(tool.get("repo"), str):
+                by_repo[tool["repo"].lower()] = tool
+    errors = []
+    for old in base:
+        if not isinstance(old, dict):
+            continue
+        name = old.get("name", "?")
+        new = by_slug.get(old.get("slug")) or by_repo.get(str(old.get("repo", "")).lower())
+        if new is None:
+            errors.append(
+                "%s: removed from the registry; entries stay for the record, "
+                "set status to deprecated or archived instead (standards/lifecycle.md)" % name
+            )
+            continue
+        before, after = old.get("status"), new.get("status")
+        if before == after or before not in TRANSITIONS or after not in VALID_STATUS:
+            continue
+        if after not in TRANSITIONS[before]:
+            allowed = ", ".join(sorted(TRANSITIONS[before])) or "none (archived is final)"
+            errors.append(
+                "%s: status %s -> %s is not an allowed lifecycle transition "
+                "(allowed from %s: %s; standards/lifecycle.md)" % (name, before, after, before, allowed)
+            )
+    return errors
+
+
+def _read(path: Path) -> Any:
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def main(argv: "list[str] | None" = None) -> int:
+    """CLI entry point. *argv* includes the program name, like sys.argv."""
+    parser = argparse.ArgumentParser(
+        prog="validate_registry.py",
+        description="Validate registry.json against the registry contract.",
+    )
+    parser.add_argument(
+        "path", nargs="?", type=Path, default=REPO_ROOT / "registry.json",
+        help="registry file to validate (default: registry.json at the repo root)",
+    )
+    parser.add_argument(
+        "--base", type=Path, metavar="FILE",
+        help="an earlier registry.json (the pull request base); reject removed "
+        "entries and status changes standards/lifecycle.md does not allow",
+    )
+    parser.add_argument(
+        "--allow-lifecycle-override", action="store_true",
+        help="report lifecycle violations from --base as warnings instead of "
+        "errors (CI sets this when the PR title or body contains %s)" % LIFECYCLE_OVERRIDE_TOKEN,
+    )
+    args = parser.parse_args((sys.argv if argv is None else argv)[1:])
+    path = args.path
+    try:
+        data = _read(path)
     except (OSError, ValueError) as exc:
         print("::error::cannot read %s: %s" % (path, exc), file=sys.stderr)
         return 1
     errors = validate(data)
+    if args.base is not None:
+        try:
+            base = _read(args.base)
+        except (OSError, ValueError) as exc:
+            print("::error::cannot read base registry %s: %s" % (args.base, exc), file=sys.stderr)
+            return 1
+        lifecycle = lifecycle_errors(base, data)
+        if args.allow_lifecycle_override:
+            for e in lifecycle:
+                print("::warning::%s (allowed by %s)" % (e, LIFECYCLE_OVERRIDE_TOKEN), file=sys.stderr)
+        else:
+            errors.extend(lifecycle)
     if errors:
         for e in errors:
             print("::error::" + e, file=sys.stderr)
@@ -252,4 +445,4 @@ def main(argv: list[str]) -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main(sys.argv))
+    sys.exit(main())

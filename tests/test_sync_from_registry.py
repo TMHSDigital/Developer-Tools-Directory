@@ -192,3 +192,60 @@ def test_crawler_files_managed_when_present(catalog):
     sync.sync_all(root=root, check=False)
     assert "Sitemap:" in (root / "docs" / "robots.txt").read_text(encoding="utf-8")
     assert not (root / "docs" / "sitemap.xml").exists()
+
+
+def test_card_stats_singular_and_separators():
+    """#331: "1 MCP tool", and every count gets a thousands separator."""
+    cards = sync.render_static_cards([
+        _entry(skills=1, rules=1200, mcpTools=1, extras={"natives": 12000, "events": 1}),
+    ])
+    assert "<strong>1</strong> skill<" in cards
+    assert "<strong>1,200</strong> rules<" in cards
+    assert "<strong>1</strong> MCP tool<" in cards
+    assert "<strong>12,000</strong> natives<" in cards
+    assert "<strong>1</strong> event<" in cards
+    assert "MCP tools<" not in cards
+
+
+def test_missing_category_is_the_default():
+    """#340: an entry without category filters as developer-tooling."""
+    entry = _entry()
+    entry.pop("category", None)
+    assert 'data-category="developer-tooling"' in sync.render_static_cards([entry])
+    assert 'data-filter="developer-tooling"' in sync.render_filters([entry])
+
+
+def test_markdown_tables_skip_archived_and_escape_pipes():
+    """#341: the tables follow the same rule as the totals, and a | in a
+    name cannot break a row."""
+    entries = [
+        _entry(name="A|B"),
+        _entry(name="Gone", slug="gone", repo="TMHSDigital/Gone", status="archived"),
+    ]
+    for render in (sync.render_readme_tools_table, sync.render_readme_descriptions,
+                   sync.render_claude_tools_table):
+        table = render(entries)
+        assert "A\\|B" in table and "Gone" not in table
+        assert len(table.strip().splitlines()) == 3
+
+
+def test_type_filter_is_separate_from_categories():
+    """#319: type is its own control, so it combines with a category."""
+    out = sync.render_filters([_entry(category="ai")])
+    assert '<select id="typeFilter"' in out
+    assert '<option value="mcp-server">MCP Servers</option>' in out
+    assert 'data-filter="mcp-server"' not in out and 'data-filter="ai"' in out
+
+
+def test_deprecated_card_is_muted_and_names_the_replacement():
+    """#361: a deprecated card is muted and says what to use instead."""
+    old = _entry(status="deprecated",
+                 deprecation={"sunset": "2027-06-30", "replacement": "new-tools"})
+    new = _entry(name="New <Tools>", slug="new-tools", repo="TMHSDigital/New-Tools",
+                 homepage="https://tmhsdigital.github.io/New-Tools/")
+    cards = sync.render_static_cards([old, new])
+    assert cards.count('class="tool-card card-deprecated"') == 1
+    assert ('Use <a href="https://tmhsdigital.github.io/New-Tools/" target="_blank" '
+            'rel="noopener">New &lt;Tools&gt;</a> instead.') in cards
+    assert "Sunset 2027-06-30." in cards
+    assert "card-deprecation" not in sync.render_static_cards([new])

@@ -62,7 +62,7 @@ Checks:
 
 ### `release.yml` (runs on push to main)
 
-Reads the version from `.cursor-plugin/plugin.json` and, if there is no matching tag yet, pushes the `v<version>` tag (plus the floating `vMAJOR` and `vMAJOR.MINOR` tags) and creates a GitHub Release. It only pushes tags and never writes to `main`; bump the version in your PR. If the tag already exists but a `feat:` or `fix:` without `[skip version]` landed after it, the run fails so that change is not left out of every release.
+Reads the version from `.cursor-plugin/plugin.json` and, if there is no matching tag yet, pushes the `v<version>` tag (plus the floating `vMAJOR` and `vMAJOR.MINOR` tags) and creates a GitHub Release. It only pushes tags and never writes to `main`; bump the version in your PR. If the tag already exists but a `feat:` or `fix:` without `[skip version]` landed after it, the run fails so that change is not left out of every release. If the tag exists but has no GitHub Release (an earlier run stopped after pushing it), the next run creates the missing Release{% if not deployed_service %} and dispatches `publish.yml`{% endif %} without re-tagging.
 
 ### `pages.yml` (deploys docs/ to GitHub Pages)
 
@@ -90,6 +90,10 @@ This is a deployed-service archetype: there is no npm package and no `publish.ym
 ### `publish.yml` (runs on release published or workflow_dispatch)
 
 Publishes the package to npm in two jobs. `build` (no OIDC token) requires a committed `package-lock.json`, runs `npm ci --ignore-scripts`, builds, tests, and packs the tarball. `publish` holds `id-token: write`, installs nothing from the project, and publishes that tarball with provenance. Commit the lockfile before your first release, or publishing stops with a clear error.
+
+It must run on the release tag (`release.yml` dispatches it with `--ref v<version>`), so the tarball is built from the tagged commit; a run on a branch fails. To retry a failed publish, run `gh workflow run publish.yml --ref v<version>`.
+
+Authentication is npm trusted publishing (OIDC) only; the workflow reads no `NPM_TOKEN` secret, so do not create one. npm can only attach a trusted publisher to a package that already exists, so do the first publish once by hand (`npm publish --access public` from a clean checkout of the first tag, logged in to npm), then add this repository and `publish.yml` as the package's trusted publisher on npmjs.com. Every later release publishes from CI.
 {% endif %}
 
 ### `drift-check.yml`

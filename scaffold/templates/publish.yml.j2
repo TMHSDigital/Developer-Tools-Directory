@@ -13,12 +13,24 @@ jobs:
   # published is exactly what CI resolved and tested.
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions:
       contents: read
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+      # Publish exactly the tagged commit. release.yml dispatches this
+      # workflow on the tag; a run on a branch (main moved on since the tag)
+      # would ship later commits under the released version number.
+      - name: Require the release tag for this version
+        run: |
+          set -euo pipefail
+          ver=$(jq -r .version package.json)
+          if [ "$GITHUB_REF" != "refs/tags/v$ver" ]; then
+            echo "::error::publish must run on tag v$ver, not $GITHUB_REF. Re-run it with: gh workflow run publish.yml --ref v$ver"
+            exit 1
+          fi
       # Before setup-node: its npm cache also needs the lockfile, and this
       # error is clearer than the cache step's.
       - name: Require a committed lockfile
@@ -50,9 +62,12 @@ jobs:
 
   # Holds the OIDC token permission. Installs nothing from the project and
   # runs no project scripts: it publishes the tarball the build job made.
+  # Authentication is npm trusted publishing (OIDC) only; no NPM_TOKEN
+  # secret is read. See AGENTS.md for the one-time first publish.
   publish:
     needs: build
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       contents: read
       id-token: write
@@ -88,6 +103,4 @@ jobs:
       - name: Publish to npm
         if: steps.pub.outputs.skip == 'false'
         run: npm publish dist-package/*.tgz --provenance --access public --ignore-scripts
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
 {% endraw %}

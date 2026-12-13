@@ -106,7 +106,14 @@ def slugify(name: str) -> str:
     return slug
 
 
-def _read_semver(path: Path, purpose: str) -> str:
+# A release VERSION may carry a semver prerelease and build metadata
+# (1.21.0-rc1, 1.21.0+build.5): release.yml publishes those as GitHub
+# prereleases (#185). STANDARDS_VERSION stays strict X.Y.Z.
+_STRICT_SEMVER = r"\d+\.\d+\.\d+"
+_RELEASE_SEMVER = r"(\d+\.\d+\.\d+)(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?"
+
+
+def _read_semver(path: Path, purpose: str, pattern: str = _STRICT_SEMVER) -> str:
     try:
         raw = path.read_text(encoding="utf-8").strip()
     except FileNotFoundError as exc:
@@ -116,9 +123,9 @@ def _read_semver(path: Path, purpose: str) -> str:
         ) from exc
     except OSError as exc:
         raise ScaffoldError(f"could not read {path}: {exc}") from exc
-    if not re.fullmatch(r"\d+\.\d+\.\d+", raw):
+    if not re.fullmatch(pattern, raw):
         raise ScaffoldError(
-            f"{path.name} contents {raw!r} are not a valid X.Y.Z semver string; "
+            f"{path.name} contents {raw!r} are not a valid semver string; "
             f"refusing to {purpose} from a malformed value."
         )
     return raw
@@ -130,9 +137,14 @@ def read_standards_version() -> str:
 
 
 def read_meta_version() -> tuple[int, int, int]:
-    """Read meta VERSION as (major, minor, patch). Action pins derive from it."""
-    raw = _read_semver(VERSION_FILE, "derive workflow action pins")
-    major, minor, patch = (int(x) for x in raw.split("."))
+    """Read meta VERSION as (major, minor, patch). Action pins derive from it.
+
+    A prerelease or build suffix is accepted and dropped: the pins use the
+    MAJOR.MINOR of the core version (#301).
+    """
+    raw = _read_semver(VERSION_FILE, "derive workflow action pins", _RELEASE_SEMVER)
+    core = re.fullmatch(_RELEASE_SEMVER, raw).group(1)
+    major, minor, patch = (int(x) for x in core.split("."))
     return major, minor, patch
 
 
@@ -336,15 +348,14 @@ def _render_repo(output_dir: Path, ctx: dict, *, verbose: bool) -> None:
 def _resolve_repo_type(output_dir: Path, intended: str) -> str:
     """Resolve the repo type from the generated tree using the SAME positive
     marker detector the drift checker uses, so the registry entry's type
-    matches what CI will see. Falls back to ``intended`` if the detector
-    cannot be imported (e.g. delegated generator without scripts/ on path)."""
-    try:
-        if str(META_ROOT) not in sys.path:
-            sys.path.insert(0, str(META_ROOT))
-        from scripts.drift_check.snapshot import _detect_repo_type  # type: ignore
-    except Exception:
-        return intended
-    detected = _detect_repo_type(output_dir)
+    matches what CI will see. The detector is pure stdlib and ships in this
+    repo, so a failed import is a real error, not a reason to skip the
+    born-unknown guard (#316)."""
+    if str(META_ROOT) not in sys.path:
+        sys.path.insert(0, str(META_ROOT))
+    from scripts.fleet_repo import detect_repo_type  # type: ignore
+
+    detected = detect_repo_type(output_dir)
     if detected == "unknown":
         raise ScaffoldError(
             f"generated repo at {output_dir} classifies as 'unknown'; the "

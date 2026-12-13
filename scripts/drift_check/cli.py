@@ -1,9 +1,13 @@
 """CLI entrypoint. Implements the exit-code contract from the Phase 2
 acceptance criteria:
 
-    0 - no drift (no errors, no warnings)
-    1 - drift found (an error, or a warning unless --fail-on error)
-    2 - tool error (config malformed, repo path missing, etc.)
+    0 - no finding at or above --fail-on (default warn); lower-severity
+        findings may still be reported
+    1 - at least one finding at or above --fail-on (an error, or a warning
+        with the default --fail-on warn)
+    2 - tool error (config, registry or STANDARDS_VERSION malformed, repo
+        path missing, every remote snapshot failed, a sticky-issue failure
+        without --sticky-best-effort, or an unexpected exception)
 
 Invocation::
 
@@ -14,6 +18,11 @@ Invocation::
 ``--fix`` delegates to the stamper scripts that ship in this repo under
 ``scripts/`` (``add_frontmatter.py``, ``add_comment_marker.py``); pass
 ``--fix-scripts`` to use another copy. No git operations, no PRs.
+
+``--fix-workflows`` writes the scaffold render of missing required
+workflows and of workflows that differ from the scaffold, keeping each
+repo's version pins (``fix_workflows.py``). Local clones only: it refuses
+``--remote`` and ``--all``, and the composite action never passes it.
 """
 from __future__ import annotations
 
@@ -29,6 +38,7 @@ import argparse
 import os
 import subprocess
 import sys
+import time
 from pathlib import Path
 from typing import List, Optional, Sequence
 
@@ -48,9 +58,11 @@ from scripts.drift_check.checks import (  # noqa: E402
     WorkflowContentCheck,
 )
 from scripts.drift_check.checks.required_refs import RequiredRefsError, load_required_refs  # noqa: E402
+from scripts.drift_check.checks.workflow_content import _scaffold_errors  # noqa: E402
 from scripts.drift_check.config import ConfigError, load_config  # noqa: E402
+from scripts.drift_check.fix_workflows import fix_workflows  # noqa: E402
 from scripts.drift_check.models import Finding, RepoSnapshot, Version  # noqa: E402
-from scripts.drift_check.report import gh_summary, issue, json_out, markdown  # noqa: E402
+from scripts.drift_check.report import annotations, gh_summary, issue, json_out, markdown  # noqa: E402
 from scripts.drift_check.semver import parse_version  # noqa: E402
 from scripts.drift_check.signals import _classify_by_name  # noqa: E402
 from scripts.drift_check.snapshot import (  # noqa: E402
@@ -66,6 +78,13 @@ from scripts.validate_registry import FLEET_LIVE_STATUSES  # noqa: E402
 # scripts/add_comment_marker.py, one level above this package.
 DEFAULT_PHASE1_SCRIPTS = Path(__file__).resolve().parents[1]
 
+# Wall-clock budget for all remote snapshots of one run (#307). Each git call
+# is capped at GIT_TIMEOUT_SECONDS, but a slow fleet can still add up to the
+# workflow's 15-minute job timeout, which kills the job before any report is
+# written. Past this deadline the remaining repos are recorded as failures
+# and the report is still written. 0 or less disables the deadline.
+SNAPSHOT_DEADLINE_SECONDS = 540
+
 
 def _find_repo_root() -> Path:
     """Walk up from this file to the repo that contains ``STANDARDS_VERSION``."""
@@ -80,7 +99,13 @@ def _read_meta_version(repo_root: Path) -> Version:
     raw = (repo_root / "STANDARDS_VERSION").read_text(encoding="utf-8").strip()
     v = parse_version(raw)
     if v is None:
-        raise SystemExit(f"meta-repo STANDARDS_VERSION is not a valid semver: {raw!r}")
+        # A tool error (exit 2), not drift: a string SystemExit would exit 1
+        # and read as "drift detected" with zero findings (#300).
+        print(
+            f"error: meta-repo STANDARDS_VERSION is not a valid semver: {raw!r}",
+            file=sys.stderr,
+        )
+        raise SystemExit(2)
     return v
 
 
@@ -129,7 +154,8 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help=(
             "after running checks, upsert the sticky drift-report issue "
-            "on the meta-repo. Requires --gh-token."
+            "on the meta-repo. Requires an issues token: --issues-token, "
+            "$DRIFT_CHECK_ISSUES_TOKEN, or the --gh-token resolution."
         ),
     )
     p.add_argument(
@@ -202,6 +228,27 @@ def build_parser() -> argparse.ArgumentParser:
         ),
     )
     p.add_argument(
+        "--gh-annotations",
+        action="store_true",
+        help=(
+            "also print a GitHub Actions ::error / ::warning workflow command "
+            "per error and warning finding, so they show on the files of the "
+            "run (a file= location is given for --local repos inside "
+            "$GITHUB_WORKSPACE)"
+        ),
+    )
+    p.add_argument(
+        "--snapshot-deadline",
+        type=float,
+        default=SNAPSHOT_DEADLINE_SECONDS,
+        metavar="SECONDS",
+        help=(
+            "wall-clock budget for all remote snapshots; repos not started "
+            "by then are reported as failures so the report is still written "
+            f"(default: {SNAPSHOT_DEADLINE_SECONDS}; 0 disables)"
+        ),
+    )
+    p.add_argument(
         "--verbose",
         action="store_true",
         help="include info-level findings in the report",
@@ -210,6 +257,16 @@ def build_parser() -> argparse.ArgumentParser:
         "--fix",
         action="store_true",
         help="attempt in-place repair using Phase 1 scripts (local only)",
+    )
+    p.add_argument(
+        "--fix-workflows",
+        action="store_true",
+        help=(
+            "write the scaffold render of missing required workflows and of "
+            "workflows that differ from the scaffold, keeping each repo's "
+            "uses: pins and meta-repo-ref values (--local only; prints what "
+            "it wrote; never commits: review the diff and commit yourself)"
+        ),
     )
     p.add_argument(
         "--fix-scripts",
@@ -256,11 +313,16 @@ def _build_snapshots(
     required_refs_path: Optional[Path],
     gh_token: Optional[str],
     failures: Optional[List[Finding]] = None,
+    deadline_seconds: Optional[float] = None,
 ) -> List[RepoSnapshot]:
     """Build every snapshot. A remote repo that cannot be snapshotted is not
     a reason to drop the whole fleet report (#162): when *failures* is a
     list, the repo is kept as an empty placeholder snapshot and an error
     Finding is appended to *failures*; otherwise it is a tool error (exit 2).
+
+    With a positive *deadline_seconds*, remote repos not started within that
+    many seconds of the first one are recorded as failures without being
+    cloned, so one stalled repo cannot cost the whole report (#307).
     """
     try:
         cfg = load_config(config_path)
@@ -306,10 +368,34 @@ def _build_snapshots(
                 file=sys.stderr,
             )
             gh_token = ""
+        started = time.monotonic()
         for slug in remote_slugs:
             owner, _, name = slug.partition("/")
             if not name:
                 owner, name = "TMHSDigital", owner
+            if deadline_seconds and deadline_seconds > 0 and (
+                time.monotonic() - started >= deadline_seconds
+            ):
+                reason = (
+                    f"not checked: the {deadline_seconds:g}s snapshot deadline "
+                    "passed before this repo was reached"
+                )
+                print(f"error: {owner}/{name}: {reason}", file=sys.stderr)
+                if failures is None:
+                    raise SystemExit(2)
+                snapshots.append(_placeholder_snapshot(
+                    name, meta_version, meta_commit, cfg, meta_standards, required_refs,
+                ))
+                failures.append(Finding(
+                    repo=name,
+                    file=None,
+                    check="snapshot",
+                    severity="error",
+                    message=f"{owner}/{name} {reason}",
+                    suggested_fix="re-run the drift check; if it recurs, look for a slow or stalled clone",
+                    code="snapshot-deadline",
+                ))
+                continue
             try:
                 snapshots.append(
                     build_remote_snapshot(
@@ -330,18 +416,9 @@ def _build_snapshots(
                 )
                 if failures is None:
                     raise SystemExit(2)
-                snapshots.append(
-                    RepoSnapshot(
-                        slug=name,
-                        repo_type="unknown",
-                        files={},
-                        meta_version=meta_version,
-                        meta_commit=meta_commit,
-                        config=cfg.resolve(name, "unknown"),
-                        meta_standards=meta_standards,
-                        meta_required_refs=dict(required_refs),
-                    )
-                )
+                snapshots.append(_placeholder_snapshot(
+                    name, meta_version, meta_commit, cfg, meta_standards, required_refs,
+                ))
                 failures.append(
                     Finding(
                         repo=name,
@@ -350,9 +427,27 @@ def _build_snapshots(
                         severity="error",
                         message=f"remote snapshot failed for {owner}/{name}: {exc}",
                         suggested_fix="check the repo name, visibility and the token's access",
+                        code="snapshot-failed",
                     )
                 )
     return snapshots
+
+
+def _placeholder_snapshot(
+    name, meta_version, meta_commit, cfg, meta_standards, required_refs
+) -> RepoSnapshot:
+    """An empty snapshot that keeps a repo that could not be cloned in the
+    report, so its failure Finding has a row to attach to."""
+    return RepoSnapshot(
+        slug=name,
+        repo_type="unknown",
+        files={},
+        meta_version=meta_version,
+        meta_commit=meta_commit,
+        config=cfg.resolve(name, "unknown"),
+        meta_standards=meta_standards,
+        meta_required_refs=dict(required_refs),
+    )
 
 
 def _resolve_gh_token(args_token: Optional[str]) -> Optional[str]:
@@ -376,8 +471,13 @@ def _expand_all_repos(meta_repo_path: Path) -> List[str]:
             file=sys.stderr,
         )
         raise SystemExit(2)
-    data = json.loads(reg_path.read_text(encoding="utf-8"))
-    return [r["repo"] for r in data if r.get("status") in FLEET_LIVE_STATUSES]
+    try:
+        data = json.loads(reg_path.read_text(encoding="utf-8"))
+        return [r["repo"] for r in data if r.get("status") in FLEET_LIVE_STATUSES]
+    except (OSError, ValueError, TypeError, KeyError, AttributeError) as exc:
+        # A malformed registry is a tool error (exit 2), not drift (#300).
+        print(f"error: cannot read the repo list from {reg_path}: {exc!r}", file=sys.stderr)
+        raise SystemExit(2)
 
 
 def _run_checks(
@@ -405,19 +505,38 @@ def _run_checks(
 
 
 def main(argv: Optional[Sequence[str]] = None) -> int:
-    parser = build_parser()
-    args = parser.parse_args(argv)
+    args = build_parser().parse_args(argv)
+    try:
+        return _main(args)
+    except SystemExit as exc:
+        # Every deliberate exit inside the run is SystemExit(<int>); anything
+        # else (a message string, None) is still a tool error.
+        return exc.code if isinstance(exc.code, int) else 2
+    except Exception as exc:
+        # The contract reserves 1 for drift: an unexpected crash must not
+        # exit 1 and read as "drift detected" (#300).
+        print(f"error: drift checker crashed: {exc!r}", file=sys.stderr)
+        return 2
 
+
+def _main(args: argparse.Namespace) -> int:
     repo_root = _find_repo_root()
     meta_repo_path = args.meta_repo.resolve() if args.meta_repo else repo_root
     gh_token = _resolve_gh_token(args.gh_token)
 
+    if args.fix_workflows and (args.remote or args.all):
+        # A remote snapshot is a throwaway sparse clone: writing into it
+        # would change nothing, and --fix-workflows is a local tool (#322).
+        print(
+            "error: --fix-workflows works on --local clones only; "
+            "it refuses --remote and --all",
+            file=sys.stderr,
+        )
+        return 2
+
     remote_slugs: List[str] = list(args.remote)
     if args.all:
-        try:
-            remote_slugs.extend(_expand_all_repos(meta_repo_path))
-        except SystemExit as exc:
-            return int(exc.code) if exc.code is not None else 2
+        remote_slugs.extend(_expand_all_repos(meta_repo_path))
 
     if not args.local and not remote_slugs:
         print(
@@ -430,15 +549,12 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
 
     try:
         meta_version = _read_meta_version(meta_repo_path)
-    except SystemExit:
-        raise
-    except Exception as exc:  # pragma: no cover - defensive
+    except OSError as exc:
         print(f"error: cannot read STANDARDS_VERSION: {exc}", file=sys.stderr)
         return 2
 
-    snapshot_failures: List[Finding] = []
-    try:
-        snapshots = _build_snapshots(
+    def build(failures: List[Finding]) -> List[RepoSnapshot]:
+        return _build_snapshots(
             local_paths=local_paths,
             remote_slugs=remote_slugs,
             meta_version=meta_version,
@@ -447,47 +563,51 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             meta_repo_path=meta_repo_path,
             required_refs_path=args.required_refs,
             gh_token=gh_token,
-            failures=snapshot_failures,
+            failures=failures,
+            deadline_seconds=args.snapshot_deadline,
         )
-    except SystemExit as exc:
-        return int(exc.code) if exc.code is not None else 2
+
+    snapshot_failures: List[Finding] = []
+    snapshots = build(snapshot_failures)
     if remote_slugs and not local_paths and len(snapshot_failures) == len(remote_slugs):
         print("error: every remote snapshot failed; nothing to report", file=sys.stderr)
+        # Still record why, where the run is looked at: the step summary and
+        # the JSON report (#305). The sticky issue is left alone; a run that
+        # checked nothing says nothing about the fleet.
+        _write_failure_reports(snapshots, snapshot_failures, args)
         return 2
 
     findings = snapshot_failures + _run_checks(
         snapshots, workflow_content=args.workflow_content, placeholders=args.placeholders
     )
 
+    touched = 0
     if args.fix:
-        touched = _apply_fixes_live(
+        touched += _apply_fixes_live(
             snapshots=snapshots,
             local_paths=local_paths,
             findings=findings,
             scripts_dir=args.fix_scripts,
             meta_version=meta_version,
         )
-        if touched:
-            snapshot_failures = []
-            try:
-                snapshots = _build_snapshots(
-                    local_paths=local_paths,
-                    remote_slugs=remote_slugs,
-                    meta_version=meta_version,
-                    meta_commit=args.meta_commit,
-                    config_path=args.config,
-                    meta_repo_path=meta_repo_path,
-                    required_refs_path=args.required_refs,
-                    gh_token=gh_token,
-                    failures=snapshot_failures,
-                )
-            except SystemExit as exc:
-                return int(exc.code) if exc.code is not None else 2
-            findings = snapshot_failures + _run_checks(
-                snapshots,
-                workflow_content=args.workflow_content,
-                placeholders=args.placeholders,
-            )
+    if args.fix_workflows:
+        touched += _apply_workflow_fixes(snapshots, local_paths)
+    if touched:
+        snapshot_failures = []
+        snapshots = build(snapshot_failures)
+        findings = snapshot_failures + _run_checks(
+            snapshots,
+            workflow_content=args.workflow_content,
+            placeholders=args.placeholders,
+        )
+
+    # The sticky upsert runs before the reports are written so its result
+    # can go into the JSON report, which the composite action reads instead
+    # of grepping stdout (#359).
+    sticky: Optional[dict] = None
+    sticky_rc: Optional[int] = None
+    if args.update_sticky_issue:
+        sticky, sticky_rc = _update_sticky_issue(snapshots, findings, args, gh_token)
 
     if args.format == "gh-summary":
         try:
@@ -509,43 +629,100 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
 
     if args.json_output:
         Path(args.json_output).write_text(
-            _render(snapshots, findings, "json", args.verbose), encoding="utf-8", newline="\n"
+            json_out.render(snapshots, findings, verbose=args.verbose, sticky=sticky),
+            encoding="utf-8",
+            newline="\n",
         )
 
-    if args.update_sticky_issue:
-        if not gh_token:
-            print(
-                "error: --update-sticky-issue requires --gh-token "
-                "(or $DRIFT_CHECK_TOKEN / $GITHUB_TOKEN in env)",
-                file=sys.stderr,
-            )
-            return 2
-        try:
-            action, url = issue.upsert_sticky_issue(
-                snapshots,
-                findings,
-                meta_commit=args.meta_commit,
-                repo=args.sticky_issue_repo,
-                gh_token=(
-                    args.issues_token
-                    or os.environ.get("DRIFT_CHECK_ISSUES_TOKEN")
-                    or gh_token
-                ),
-            )
-        except RuntimeError as exc:
-            if not args.sticky_best_effort:
-                print(f"error: sticky-issue upsert failed: {exc}", file=sys.stderr)
-                return 2
-            print(f"warning: sticky-issue upsert failed: {exc}", file=sys.stderr)
-            sys.stdout.write("Sticky issue: failed\n")
-            return _exit_code(findings, args.fail_on)
+    if args.gh_annotations:
+        sys.stdout.write(annotations.render(
+            findings,
+            local_roots=_local_roots(snapshots, local_paths),
+            workspace=os.environ.get("GITHUB_WORKSPACE"),
+        ))
+
+    if sticky is not None:
         sys.stdout.write(
-            f"Sticky issue: {action}"
-            + (f" - {url}" if url else "")
+            f"Sticky issue: {sticky['action']}"
+            + (f" - {sticky['url']}" if sticky.get("url") else "")
             + "\n"
         )
-
+    if sticky_rc is not None:
+        return sticky_rc
     return _exit_code(findings, args.fail_on)
+
+
+def _update_sticky_issue(
+    snapshots: Sequence[RepoSnapshot],
+    findings: Sequence[Finding],
+    args: argparse.Namespace,
+    gh_token: Optional[str],
+) -> "tuple[dict, Optional[int]]":
+    """Upsert the sticky issue. Returns the result for the JSON report and
+    an exit code that overrides the drift one (2), or None to keep it."""
+    # Only the issues token is needed here: the clone token is optional
+    # because public repos clone anonymously (#339).
+    issues_token = (
+        args.issues_token
+        or os.environ.get("DRIFT_CHECK_ISSUES_TOKEN")
+        or gh_token
+    )
+    if not issues_token:
+        print(
+            "error: --update-sticky-issue requires an issues token: "
+            "--issues-token, $DRIFT_CHECK_ISSUES_TOKEN, or --gh-token "
+            "($DRIFT_CHECK_TOKEN / $GITHUB_TOKEN)",
+            file=sys.stderr,
+        )
+        return {"action": "failed", "url": None, "error": "no issues token"}, 2
+    try:
+        action, url = issue.upsert_sticky_issue(
+            snapshots,
+            findings,
+            meta_commit=args.meta_commit,
+            repo=args.sticky_issue_repo,
+            gh_token=issues_token,
+        )
+    except RuntimeError as exc:
+        result = {"action": "failed", "url": None, "error": str(exc)}
+        if not args.sticky_best_effort:
+            print(f"error: sticky-issue upsert failed: {exc}", file=sys.stderr)
+            return result, 2
+        print(f"warning: sticky-issue upsert failed: {exc}", file=sys.stderr)
+        return result, None
+    return {"action": action, "url": url, "error": None}, None
+
+
+def _local_roots(
+    snapshots: Sequence[RepoSnapshot], local_paths: Sequence[Path]
+) -> dict:
+    """Map each local snapshot's slug to its checkout root. Local snapshots
+    come first in *snapshots*, in --local order."""
+    return {snap.slug: path for snap, path in zip(snapshots, local_paths)}
+
+
+def _write_failure_reports(
+    snapshots: Sequence[RepoSnapshot],
+    failures: Sequence[Finding],
+    args: argparse.Namespace,
+) -> None:
+    """Best-effort record of a run that could not check anything (#305)."""
+    if args.format == "gh-summary":
+        try:
+            gh_summary.write_failure_summary(failures)
+        except (gh_summary.GHSummaryError, OSError) as exc:
+            print(f"warning: could not write the step summary: {exc}", file=sys.stderr)
+    if args.json_output:
+        try:
+            Path(args.json_output).write_text(
+                json_out.render(snapshots, failures, verbose=args.verbose),
+                encoding="utf-8",
+                newline="\n",
+            )
+        except OSError as exc:
+            print(f"warning: could not write {args.json_output}: {exc}", file=sys.stderr)
+    if args.gh_annotations:
+        sys.stdout.write(annotations.render(failures))
 
 
 def _render(
@@ -602,8 +779,8 @@ def _apply_fixes_live(
             continue
         if f.severity == "info":
             # Could be patch_differs or pragma-skip. Only patch_differs is
-            # fixable; pragma-skip messages start with "skipped".
-            if f.message.startswith("skipped"):
+            # fixable; select on the stable code, never the message (#359).
+            if f.code == "pragma-skipped":
                 continue
         if f.severity == "warn":
             # tool_newer: a human should look. Skip.
@@ -619,6 +796,9 @@ def _apply_fixes_live(
             [sys.executable, str(script), str(abs_path), str(meta_version)],
             capture_output=True,
             text=True,
+            # Only stderr is read, for the warning below (#308).
+            encoding="utf-8",
+            errors="replace",
         )
         if result.returncode == 0:
             touched += 1
@@ -628,6 +808,30 @@ def _apply_fixes_live(
                 file=sys.stderr,
             )
     return touched
+
+
+def _apply_workflow_fixes(
+    snapshots: Sequence[RepoSnapshot], local_paths: Sequence[Path]
+) -> int:
+    """Run ``--fix-workflows`` on the local snapshots (the first
+    ``len(local_paths)``; remote runs are refused earlier) and print one
+    summary line per file to stderr, so a stdout report stays parseable.
+    Returns the number of files written. A scaffold that cannot be
+    rendered is a tool error (exit 2)."""
+    try:
+        fixes = fix_workflows(snapshots[: len(local_paths)], local_paths)
+    except (ImportError, *_scaffold_errors()) as exc:
+        print(f"error: --fix-workflows cannot render the scaffold: {exc}", file=sys.stderr)
+        raise SystemExit(2)
+    for fix in fixes:
+        print(f"fix-workflows: {fix.describe()}", file=sys.stderr)
+    written = sum(1 for f in fixes if f.action in ("created", "rewritten"))
+    print(
+        f"fix-workflows: {written} file(s) written; nothing was committed, "
+        "review the diff and commit it yourself",
+        file=sys.stderr,
+    )
+    return written
 
 
 if __name__ == "__main__":

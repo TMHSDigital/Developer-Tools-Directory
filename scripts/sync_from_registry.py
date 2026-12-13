@@ -40,11 +40,21 @@ from pathlib import Path
 from typing import Any
 
 try:  # imported as scripts.sync_from_registry (tests, scaffold)
-    from scripts.validate_registry import CATEGORIES, COUNTED_STATUSES, STATUSES, json_schema
+    from scripts.validate_registry import (
+        CATEGORIES, COUNTED_STATUSES, DEFAULT_CATEGORY, STATUSES, json_schema,
+    )
 except ImportError:  # run directly as scripts/sync_from_registry.py
-    from validate_registry import CATEGORIES, COUNTED_STATUSES, STATUSES, json_schema
+    from validate_registry import (
+        CATEGORIES, COUNTED_STATUSES, DEFAULT_CATEGORY, STATUSES, json_schema,
+    )
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
+# The fleet-site anchor helper lives in site-template/ (it must import from
+# a sparse checkout of that folder alone), so it is shared from there (#323).
+_SITE_TEMPLATE = str(REPO_ROOT / "site-template")
+if _SITE_TEMPLATE not in sys.path:
+    sys.path.insert(0, _SITE_TEMPLATE)
+from site_anchors import RULE, SKILL, TOOL, anchor_ids  # noqa: E402
 REGISTRY_PATH = REPO_ROOT / "registry.json"
 README_PATH = REPO_ROOT / "README.md"
 CLAUDE_PATH = REPO_ROOT / "CLAUDE.md"
@@ -87,6 +97,12 @@ def standards_index(standards_dir: "Path | None" = None) -> list[tuple[str, str,
 # name arrays are preserved from the existing index (refreshed out-of-band by
 # site-template/aggregate_search.py against local repo checkouts).
 SEARCH_ARRAY_FIELDS = ("skills", "rules", "mcpTools")
+# Anchor kind for each name array: a fleet site gives the row for a skill,
+# rule or MCP tool the id ``<kind>-<slug>`` (site-template/site_anchors.py).
+SEARCH_ANCHOR_KINDS = {"skills": SKILL, "rules": RULE, "mcpTools": TOOL}
+# pagesType of a homepage built from site-template/, whose rows carry those
+# ids. mkdocs sites and npm pages do not.
+FLEET_SITE_PAGES_TYPES = ("static",)
 
 
 def load_registry(registry_path: Path = REGISTRY_PATH) -> list[dict[str, Any]]:
@@ -103,12 +119,29 @@ def fmt_cell(value: Any) -> str:
     return str(value)
 
 
+def md_cell(value: Any) -> str:
+    """A Markdown table cell: a ``|`` in the value would end the cell (#341)."""
+    return str(value).replace("|", "\\|")
+
+
+def shown_entries(entries: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The entries the catalog shows and counts: COUNTED_STATUSES, every
+    status except archived. Tables, cards and totals all use this rule."""
+    return [e for e in entries if e.get("status", "active") in COUNTED_STATUSES]
+
+
+def category_of(entry: dict[str, Any]) -> str:
+    """The entry's catalog category; an entry without one is in
+    DEFAULT_CATEGORY, as the schema documents (#340)."""
+    return entry.get("category") or DEFAULT_CATEGORY
+
+
 def render_readme_tools_table(entries: list[dict[str, Any]]) -> str:
     lines = [
         "| Tool | Type | Skills | Rules | MCP&nbsp;Tools | Links |",
         "|:-----|:-----|-------:|------:|------:|:------|",
     ]
-    for e in entries:
+    for e in shown_entries(entries):
         type_display = TYPE_DISPLAY.get(e["type"], e["type"])
         repo_url = f"https://github.com/{e['repo']}"
         homepage = e.get("homepage") or ""
@@ -129,7 +162,7 @@ def render_readme_tools_table(entries: list[dict[str, Any]]) -> str:
                 f"[![npm](https://img.shields.io/badge/npm-cb3837?logo=npm&logoColor=white)](https://www.npmjs.com/package/{npm})"
             )
         lines.append(
-            f"| **{e['name']}** | {type_display} | {skills} | {rules} | {mcp} | {' '.join(links)} |"
+            f"| **{md_cell(e['name'])}** | {type_display} | {skills} | {rules} | {mcp} | {' '.join(links)} |"
         )
     return "\n".join(lines) + "\n"
 
@@ -139,16 +172,15 @@ def render_readme_descriptions(entries: list[dict[str, Any]]) -> str:
         "| Tool | Description |",
         "|:-----|:------------|",
     ]
-    for e in entries:
-        desc = e["description"].replace("|", "\\|")
-        lines.append(f"| **{e['name']}** | {desc} |")
+    for e in shown_entries(entries):
+        lines.append(f"| **{md_cell(e['name'])}** | {md_cell(e['description'])} |")
     return "\n".join(lines) + "\n"
 
 
 def aggregate_stats(entries: list[dict[str, Any]]) -> dict[str, int]:
     # One rule for every aggregate: COUNTED_STATUSES (every status except
     # archived) from scripts/validate_registry.py.
-    visible = [e for e in entries if e.get("status", "active") in COUNTED_STATUSES]
+    visible = shown_entries(entries)
     return {
         "repos": len(visible),
         "skills": sum(int(e.get("skills") or 0) for e in visible),
@@ -173,12 +205,12 @@ def render_claude_tools_table(entries: list[dict[str, Any]]) -> str:
         "| Tool | Type | Skills | Rules | MCP Tools |",
         "|------|------|-------:|------:|----------:|",
     ]
-    for e in entries:
+    for e in shown_entries(entries):
         type_display = TYPE_DISPLAY.get(e["type"], e["type"])
         skills = e.get("skills") if e["type"] != "mcp-server" else 0
         rules = e.get("rules") if e["type"] != "mcp-server" else 0
         lines.append(
-            f"| {e['name']} | {type_display} | {skills or 0} | {rules or 0} | {e.get('mcpTools', 0)} |"
+            f"| {md_cell(e['name'])} | {type_display} | {skills or 0} | {rules or 0} | {e.get('mcpTools', 0)} |"
         )
     return "\n".join(lines) + "\n"
 
@@ -207,20 +239,26 @@ def render_embedded_registry(entries: list[dict[str, Any]]) -> str:
 
 # Status filter order: the default status first, then lifecycle order.
 STATUS_ORDER = ("active",) + tuple(s for s in STATUSES if s != "active")
+# Type filter options, in display order.
+TYPE_FILTERS = (("cursor-plugin", "Plugins"), ("mcp-server", "MCP Servers"))
 
 
 def render_filters(entries: list[dict[str, Any]]) -> str:
-    """Filter chips: type chips, then one chip per category in use (in
-    CATEGORIES order), then a status select. Generated so a new category or
-    tool can never be left without a filter (DTD#115)."""
+    """Filters: a type select, one chip per category in use (in CATEGORIES
+    order), then a status select. Type and category are separate controls so
+    they combine (#319). Generated so a new category or tool can never be
+    left without a filter (DTD#115)."""
     esc = html.escape
-    used = {e.get("category") for e in entries}
-    chips = [
-        ("all", "All"),
-        ("cursor-plugin", "Plugins"),
-        ("mcp-server", "MCP Servers"),
-    ] + [(slug, label) for slug, label in CATEGORIES.items() if slug in used]
-    lines = []
+    used = {category_of(e) for e in shown_entries(entries)}
+    chips = [("all", "All")] + [
+        (slug, label) for slug, label in CATEGORIES.items() if slug in used
+    ]
+    lines = ['    <label class="sr-only" for="typeFilter">Filter by type</label>']
+    lines.append('    <select id="typeFilter" class="status-filter">')
+    lines.append('      <option value="all">Any type</option>')
+    for value, label in TYPE_FILTERS:
+        lines.append(f'      <option value="{esc(value)}">{esc(label)}</option>')
+    lines.append("    </select>")
     for value, label in chips:
         active = value == "all"
         lines.append(
@@ -271,23 +309,54 @@ def _card_link(href: str, icon: str, label: str) -> str:
     )
 
 
+def card_stat(n: int, one: str, many: str) -> str:
+    """One card stat: singular label for 1, and a thousands separator on
+    every count (#331). The hero numbers stay unformatted: the page script
+    parses them to animate."""
+    label = one if n == 1 else many
+    return f'<span class="card-stat"><strong>{n:,}</strong> {html.escape(label)}</span>'
+
+
+def render_deprecation_notice(entry: dict[str, Any], by_slug: dict[Any, dict[str, Any]]) -> str:
+    """The "Use X instead" line on a deprecated card (#361), from the
+    entry's optional deprecation object (sunset date, replacement slug)."""
+    dep = entry.get("deprecation")
+    if entry.get("status") != "deprecated" or not isinstance(dep, dict):
+        return ""
+    esc = html.escape
+    bits = []
+    replacement = by_slug.get(dep.get("replacement"))
+    if replacement:
+        href = replacement.get("homepage") or f'https://github.com/{replacement["repo"]}'
+        bits.append(
+            f'Use <a href="{esc(href)}" target="_blank" rel="noopener">'
+            f'{esc(replacement["name"])}</a> instead.'
+        )
+    if dep.get("sunset"):
+        bits.append(f'Sunset {esc(str(dep["sunset"]))}.')
+    if not bits:
+        return ""
+    return f'        <p class="card-deprecation">Deprecated. {" ".join(bits)}</p>'
+
+
 def render_static_cards(entries: list[dict[str, Any]]) -> str:
     """The catalog's tool cards. This is the only card renderer: the page
     script filters these cards in place and never rebuilds them (#169), so
     crawlers, visitors without JavaScript and everyone else see the same
     markup."""
     esc = html.escape
+    by_slug = {e.get("slug"): e for e in entries}
     out = []
-    for e in entries:
+    for e in shown_entries(entries):  # archived tools are not shown
         status = e.get("status", "active")
-        if status not in COUNTED_STATUSES:
-            continue  # archived tools are not shown on the catalog site
         is_mcp = e["type"] == "mcp-server"
         attrs = (
-            f'data-type="{esc(e["type"])}" data-category="{esc(e.get("category", ""))}" '
+            f'data-type="{esc(e["type"])}" data-category="{esc(category_of(e))}" '
             f'data-status="{esc(status)}" data-slug="{esc(e["slug"])}"'
         )
-        parts = [f'      <div class="tool-card" {attrs}>']
+        # lifecycle.md: a deprecated card is muted.
+        card_class = "tool-card card-deprecated" if status == "deprecated" else "tool-card"
+        parts = [f'      <div class="{card_class}" {attrs}>']
         badges = [
             f'<span class="card-badge {"badge-mcp" if is_mcp else "badge-plugin"}">'
             f'{"MCP Server" if is_mcp else "Plugin"}</span>'
@@ -301,17 +370,20 @@ def render_static_cards(entries: list[dict[str, Any]]) -> str:
             f'<div class="card-badges">{"".join(badges)}</div></div>'
         )
         parts.append(f'        <p class="card-description">{esc(e.get("description", ""))}</p>')
+        notice = render_deprecation_notice(e, by_slug)
+        if notice:
+            parts.append(notice)
         stats = []
-        for field, label in (("skills", "skills"), ("rules", "rules"), ("mcpTools", "MCP tools")):
+        for field, one, many in (
+            ("skills", "skill", "skills"), ("rules", "rule", "rules"),
+            ("mcpTools", "MCP tool", "MCP tools"),
+        ):
             if int(e.get(field) or 0) > 0:
-                stats.append(
-                    f'<span class="card-stat"><strong>{int(e[field])}</strong> {label}</span>'
-                )
+                stats.append(card_stat(int(e[field]), one, many))
         for key, value in (e.get("extras") or {}).items():
-            if isinstance(value, int) and value > 0:
-                stats.append(
-                    f'<span class="card-stat"><strong>{value:,}</strong> {esc(key)}</span>'
-                )
+            if isinstance(value, int) and not isinstance(value, bool) and value > 0:
+                one = key[:-1] if key.endswith("s") and len(key) > 1 else key
+                stats.append(card_stat(value, one, key))
         parts.append(f'        <div class="card-stats">{"".join(stats)}</div>')
         topics = "".join(
             f'<span class="topic-tag">{esc(t)}</span>' for t in (e.get("topics") or [])[:5]
@@ -430,8 +502,20 @@ def build_search_index(
         }
         for field in SEARCH_ARRAY_FIELDS:
             entry[field] = list(prior.get(field, []))
+        if e.get("pagesType") in FLEET_SITE_PAGES_TYPES and entry["homepage"]:
+            set_site_anchors(entry)
         index.append(entry)
     return index
+
+
+def set_site_anchors(entry: dict[str, Any]) -> None:
+    """Store, beside each name array, the row ids the tool's fleet site gives
+    those names, so a catalog search hit can link to
+    ``<homepage>#<id>`` (#323). Call again whenever the names change."""
+    entry["anchors"] = {
+        field: anchor_ids(kind, [str(n) for n in entry.get(field, [])])
+        for field, kind in SEARCH_ANCHOR_KINDS.items()
+    }
 
 
 def render_search_index(index: list[dict[str, Any]]) -> str:

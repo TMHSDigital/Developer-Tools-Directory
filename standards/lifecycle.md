@@ -53,8 +53,9 @@ The `registry.json` schema allows all six values. CI validates.
 ### `deprecated`
 
 - Announced deprecation with a sunset date (minimum 6 months from announcement).
+- The `registry.json` entry carries `"deprecation": {"sunset": "YYYY-MM-DD", "replacement": "<slug>"}`. `sunset` is required while the status is `deprecated`; `replacement` is optional and names another registry entry by slug. The field stays when the entry is archived and is rejected on any other status.
 - `README.md` opens with a deprecation banner linking to the replacement (if any).
-- Catalog site renders the card with a muted style and a deprecation badge.
+- Catalog site renders the card with a muted style, a deprecation badge, and a line naming the sunset date and the replacement.
 - Installs still work.
 - No new features, no new tools, no new tests.
 
@@ -84,9 +85,13 @@ Not allowed:
 - `active` directly to `archived` (must pass through `deprecated`).
 - `experimental` directly to `active` (must pass through `beta`).
 
+Removing an entry from `registry.json` is not allowed either; archive it instead.
+
+CI enforces this on every pull request: the `Validate registry.json` job compares the PR's `registry.json` with the base branch's (`python scripts/validate_registry.py --base <file>`) and fails on a removed entry or a status change outside the table above. The table lives in code as `TRANSITIONS` in [`scripts/validate_registry.py`](../scripts/validate_registry.py). For a deliberate exception (correcting a mistaken status, say), put `[lifecycle-override]` in the PR title or body; the violations are then reported as warnings and the PR description should say why.
+
 ## Deprecation process
 
-1. Owner opens a PR updating `registry.json` `status` to `deprecated`.
+1. Owner opens a PR updating `registry.json` `status` to `deprecated` and adding the `deprecation` object (sunset date, replacement slug if any).
 2. PR body announces the sunset date (minimum 6 months out) and the recommended replacement.
 3. Owner updates the tool's `README.md` with a deprecation banner at the top.
 4. Owner updates the tool's docs site with a deprecation notice.

@@ -4,15 +4,13 @@ privacy note (#343), and slug derivation (#333)."""
 from __future__ import annotations
 
 import re
-import sys
 
 import pytest
 
 from tests.conftest import REPO_ROOT
 
 pytest.importorskip("jinja2")
-sys.path.insert(0, str(REPO_ROOT / "scaffold"))
-import generator  # noqa: E402
+from scaffold import generator  # noqa: E402
 
 ADVISORY_URL = "https://github.com/TMHSDigital/{slug}/security/advisories/new"
 

@@ -5,9 +5,13 @@ name: Fleet counts
 # public, so no token) and fails when a count drifts. MCP tools are compared
 # only for repos that declare them in mcp-tools.json.
 #
-# To fix a failure: python site-template/aggregate_search.py --clone
+# Exit 1 is count drift. catalog-refresh.yml (an hour later) writes the
+# fixed counts into its bot PR (#321); to fix it by hand instead:
+#   python site-template/aggregate_search.py --clone
 #   --out "$TMP/index.json" --write-counts, then
 #   python scripts/sync_from_registry.py, and open a PR.
+# Exit 2 means a repo could not be cloned, so the check is incomplete (#306);
+# re-run the workflow.
 
 on:
   schedule:

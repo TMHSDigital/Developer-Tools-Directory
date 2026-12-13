@@ -184,6 +184,10 @@ class Finding:
     severity: Severity
     message: str
     suggested_fix: Optional[str] = None
+    # Stable machine-readable reason for the finding, for consumers that
+    # must not depend on the wording of ``message`` (#359). Optional: most
+    # findings need only check + severity. Known values: "pragma-skipped".
+    code: Optional[str] = None
 
 
 @runtime_checkable

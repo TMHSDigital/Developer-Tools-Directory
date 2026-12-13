@@ -32,7 +32,7 @@ def test_catalog_hides_archived_cards_and_filter_option():
     entries = [_e(s) for s in v.STATUSES]
     cards = sync.render_static_cards(entries)
     assert 'data-status="archived"' not in cards
-    assert cards.count('class="tool-card"') == 5
+    assert cards.count('class="tool-card') == 5
     assert 'value="archived"' not in sync.render_filters(entries)
 
 

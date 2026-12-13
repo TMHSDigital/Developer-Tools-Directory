@@ -1,0 +1,69 @@
+{# Shared by validate.yml.j2 (plugins) and ci.yml.j2 (mcp-servers); the
+   caller sets `manifest` to the file that holds the version. #}
+
+  # PR gate: a feat or fix must bump the manifest version, or release.yml
+  # fails on main after the merge (the tag for that version already exists).
+  # "[skip version]" in the PR title or a commit's subject or body opts out.
+  version-bump-check:
+    name: feat/fix commits require a version bump
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Verify a version bump accompanies feat/fix changes
+        env:
+          MANIFEST: {{ manifest }}
+{% raw %}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          # Squash merges use the PR title as the commit subject on main.
+          PR_TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          set -euo pipefail
+          NEEDS_BUMP=""
+          if printf '%s\n' "$PR_TITLE" | grep -qF '[skip version]'; then
+            echo "skip  | PR title | $PR_TITLE"
+          elif printf '%s\n' "$PR_TITLE" | grep -qiE '^(feat|fix)(\([^)]*\))?!?:'; then
+            echo "need  | PR title | $PR_TITLE"
+            NEEDS_BUMP="true"
+          fi
+          MERGE_BASE="$(git merge-base "$BASE_SHA" "$HEAD_SHA")"
+          while IFS= read -r -d $'\x1e' record; do
+            record="${record#$'\n'}"
+            [ -z "$record" ] && continue
+            SHA="${record%%$'\x1f'*}"
+            rest="${record#*$'\x1f'}"
+            SUBJECT="${rest%%$'\x1f'*}"
+            BODY="${rest#*$'\x1f'}"
+            if printf '%s\n%s' "$SUBJECT" "$BODY" | grep -qF '[skip version]'; then
+              echo "skip  | ${SHA:0:7} | $SUBJECT"
+              continue
+            fi
+            if printf '%s\n' "$SUBJECT" | grep -qiE '^(feat|fix)(\([^)]*\))?!?:'; then
+              echo "need  | ${SHA:0:7} | $SUBJECT"
+              NEEDS_BUMP="true"
+            fi
+          done < <(git log "${MERGE_BASE}..${HEAD_SHA}" --pretty=format:'%H%x1f%s%x1f%b%x1e')
+          if [ -z "$NEEDS_BUMP" ]; then
+            echo "No feat: or fix: changes in this PR; no version bump required."
+            exit 0
+          fi
+          manifest_version() {
+            git show "$1:$MANIFEST" 2>/dev/null \
+              | python3 -c 'import json, sys; print(json.load(sys.stdin).get("version", ""))' 2>/dev/null \
+              || true
+          }
+          BEFORE="$(manifest_version "$MERGE_BASE")"
+          AFTER="$(manifest_version "$HEAD_SHA")"
+          if [ -n "$AFTER" ] && [ "$BEFORE" != "$AFTER" ]; then
+            echo "$MANIFEST version $BEFORE -> $AFTER. Check passed."
+            exit 0
+          fi
+          echo "::error::feat: or fix: changes require a version bump in $MANIFEST (still ${AFTER:-unreadable}). Bump it in this PR, or put '[skip version]' in the PR title or commit for changes that ship nothing."
+          exit 1
+{% endraw %}
