@@ -3,6 +3,7 @@ source scanner finds tools it used to miss."""
 from __future__ import annotations
 
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -110,3 +111,77 @@ def test_scheduled_workflow_runs_the_count_check():
     assert wf["permissions"] == {}
     runs = " ".join(s.get("run") or "" for s in wf["jobs"]["check-counts"]["steps"])
     assert "--clone" in runs and "--check-counts" in runs and "$RUNNER_TEMP" in runs
+
+
+def test_refresh_workflow_writes_counts_into_its_pr():
+    """#321: count fixes land in catalog-refresh's bot PR."""
+    wf = yaml.safe_load((REPO_ROOT / ".github" / "workflows" / "catalog-refresh.yml").read_text(encoding="utf-8"))
+    runs = [s.get("run") or "" for s in wf["jobs"]["refresh"]["steps"]]
+    rebuild = next(r for r in runs if "aggregate_search.py" in r)
+    assert "--clone" in rebuild and "--write-counts" in rebuild
+    sync_at = next(i for i, r in enumerate(runs) if "sync_from_registry.py" in r)
+    assert runs.index(rebuild) < sync_at, "counts must be written before the sync regenerates README/CLAUDE.md"
+
+
+# --- #306: exit codes of --check-counts, run as the workflow runs it ---
+
+AGGREGATE = REPO_ROOT / "site-template" / "aggregate_search.py"
+
+
+def _run_check(tmp_path, registry, *extra, env=None):
+    import subprocess
+
+    reg_path = tmp_path / "registry.json"
+    reg_path.write_text(
+        json.dumps([{**t, "name": t["slug"], "repo": f"o/{t['slug']}"} for t in registry]), encoding="utf-8"
+    )
+    summary = tmp_path / "summary.md"
+    full_env = {**os.environ, "GITHUB_STEP_SUMMARY": str(summary), **(env or {})}
+    result = subprocess.run(
+        [sys.executable, str(AGGREGATE), "--registry", str(reg_path), "--out", str(tmp_path / "out" / "index.json"),
+         "--check-counts", *extra],
+        capture_output=True, text=True, encoding="utf-8", env=full_env,
+    )
+    return result, summary
+
+
+def test_check_counts_exit_0_when_counts_match(tmp_path):
+    repo = _plugin(tmp_path / "repos", "a", 2, 1, 3)
+    result, _ = _run_check(tmp_path, _registry(a=(2, 1, 3)), "--repo-dir", str(repo))
+    assert result.returncode == 0, result.stderr
+    assert "compared 1 of 1" in result.stdout
+
+
+def test_check_counts_exit_1_on_drift(tmp_path):
+    repo = _plugin(tmp_path / "repos", "a", 2, 1, 3)
+    result, _ = _run_check(tmp_path, _registry(a=(5, 1, 3)), "--repo-dir", str(repo))
+    assert result.returncode == 1
+    assert "::error::a: skills is 5 in registry.json, repo has 2" in result.stderr
+
+
+def test_check_counts_exit_2_when_a_clone_fails(tmp_path):
+    """One repo clones (from a local remote), one does not exist: the check
+    is incomplete, which must not pass as green."""
+    import shutil
+    import subprocess
+
+    git = shutil.which("git")
+    if git is None:
+        pytest.skip("git not installed")
+    remote = _plugin(tmp_path / "remotes" / "o", "a.git", 1, 1, None)
+    ident = ["-c", "user.name=t", "-c", "user.email=t", "-c", "commit.gpgsign=false"]
+    subprocess.run([git, "init", "-q", str(remote)], check=True)
+    subprocess.run([git, "-C", str(remote), "add", "-A"], check=True)
+    subprocess.run([git, "-C", str(remote), *ident, "commit", "-q", "-m", "x"], check=True)
+    redirect = {
+        "GIT_CONFIG_COUNT": "1",
+        "GIT_CONFIG_KEY_0": f"url.{(tmp_path / 'remotes').as_uri()}/.insteadOf",
+        "GIT_CONFIG_VALUE_0": "https://github.com/",
+        "GIT_TERMINAL_PROMPT": "0",
+    }
+    result, summary = _run_check(tmp_path, _registry(a=(1, 1, 0), b=(1, 1, 0)), "--clone", env=redirect)
+    assert result.returncode == 2, result.stdout + result.stderr
+    assert "compared 1 of 2" in result.stdout
+    assert "::warning::could not check out o/b" in result.stderr
+    assert "could not check out o/a" not in result.stderr
+    assert "`o/b`" in summary.read_text(encoding="utf-8")
