@@ -39,10 +39,15 @@ def _workspace_path(
     if finding.file is None or root is None or not workspace:
         return None
     try:
-        rel = os.path.relpath(Path(root) / finding.file, Path(workspace).resolve())
+        # Resolve the root and the workspace the same way, so a drive-less
+        # path such as "/w" maps to the same drive for both. The finding's
+        # file is a repo-relative path and is joined as text.
+        rel_root = os.path.relpath(Path(root).resolve(), Path(workspace).resolve())
     except ValueError:  # another drive on Windows
         return None
-    rel = rel.replace("\\", "/")
+    rel_root = rel_root.replace("\\", "/")
+    file_part = Path(finding.file).as_posix()
+    rel = file_part if rel_root == "." else f"{rel_root}/{file_part}"
     if rel == ".." or rel.startswith("../"):
         return None
     return rel
