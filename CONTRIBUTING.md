@@ -433,9 +433,7 @@ This grant exists because CC-BY-NC-ND-4.0's "NoDerivatives" clause would otherwi
 
 ### Enforcement
 
-The preferred enforcement is the built-in [GitHub DCO App](https://github.com/apps/dco). Maintainers enable it from repo settings; no workflow is required. PRs with unsigned commits are blocked by the App's status check.
-
-If the App is unavailable, a pinned fallback workflow can be added. Contributors do not need to do anything different - just sign off.
+Sign-off is not enforced by a status check: no DCO App is installed on this repository and the `main` ruleset requires no sign-off check. The maintainer checks every commit's `Signed-off-by:` trailer at review and asks for a fixed sign-off (`git commit --amend -s` or `git rebase --signoff`) before merging. If an automated check is added later, contributors do not need to do anything different - just sign off.
 
 ## Code of Conduct
 

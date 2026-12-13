@@ -1,5 +1,4 @@
 {
-  "version": 1,
   "globals": {
     "signal_policy": "same-major-minor",
     "skip_checks": []
@@ -21,11 +20,6 @@
         "stale.yml",
         "publish.yml"
       ]
-    }
-  },
-  "repos": {
-    "steam-mcp": {
-      "skip_checks": []
     }
   }
 }
