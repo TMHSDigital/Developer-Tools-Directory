@@ -16,6 +16,9 @@ Notable changes to the Developer Tools Directory meta-repo. The format follows [
 
 ### Changed
 
+- Release-doc-sync composite action: the `meta-repo-ref` default follows the caller-pinned `github.action_ref`, falling back to `v1` when no ref is available (#213).
+- Release-doc-sync: `changelog-action` can return `updated` with `changed=true` when it dates the existing `Unreleased` heading (#217).
+
 - Drift-check composite action: the checker code comes from the ref the caller pinned in `uses:` (`github.action_ref`), not the floating `v1` tag, so a pin freezes the Python too (#213). With `meta-repo-ref` unset and no ref available it falls back to `v1`, never `main`.
 - Drift-check composite action: `mode: self` fails on errors only by default; warnings are reported for review. `mode: all` still fails on warnings (#248).
 - Drift-check and release-doc-sync composite actions: the `python-version` default is 3.12.
