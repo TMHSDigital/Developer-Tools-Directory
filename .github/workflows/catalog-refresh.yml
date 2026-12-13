@@ -5,8 +5,10 @@ name: Catalog refresh
 #
 # refresh: clones every registry repo at depth 1 (all public, so no token),
 #   rebuilds docs/search-index.json and the copy embedded in docs/index.html
-#   (aggregate_search.py keeps the two in step), re-runs the sync, and opens
-#   a PR when anything changed. Same PR pattern and token as sync.yml.
+#   (aggregate_search.py keeps the two in step), writes changed skill, rule
+#   and MCP-tool counts into registry.json (#321), re-runs the sync, and
+#   opens a PR when anything changed. Same PR pattern and token as sync.yml.
+#   Repos that could not be cloned are listed in the run summary.
 # about-drift: report-only. Compares each repo's GitHub description,
 #   homepage and topics with registry.json and writes the result to the run
 #   summary. It never fails the run and never edits a repo.
@@ -42,8 +44,8 @@ jobs:
       - name: Install dependencies
         run: pip install -r site-template/requirements.txt
 
-      - name: Rebuild the search index from fresh clones
-        run: python site-template/aggregate_search.py --clone
+      - name: Rebuild the search index and counts from fresh clones
+        run: python site-template/aggregate_search.py --clone --write-counts
 
       - name: Regenerate derived artifacts
         run: python scripts/sync_from_registry.py
@@ -89,8 +91,9 @@ jobs:
             Regenerated:
             - `docs/search-index.json` skill, rule and MCP tool names
             - the search index embedded in `docs/index.html`
+            - skill, rule and MCP tool counts in `registry.json` (MCP tools only for repos with `mcp-tools.json`), and the README, CLAUDE.md and docs site generated from it
 
-            Counts in `registry.json` are not changed here; `fleet-counts.yml` reports count drift.
+            Repos that could not be cloned keep their previous data; the workflow run summary lists them.
           labels: automated
 
   about-drift:

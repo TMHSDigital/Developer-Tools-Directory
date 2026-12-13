@@ -1,6 +1,6 @@
 # Release-doc-sync
 
-The `release-doc-sync` composite action keeps `CHANGELOG.md`, `CLAUDE.md`, and `ROADMAP.md` aligned with the new `plugin.json` version on every auto-release. It exists because `release.yml` only edits `plugin.json` and the README badge today, which lets doc-consistency tests fail on every PR after a release until the docs are manually updated. This document is the contract that tool-repo `release.yml` workflows consume.
+The `release-doc-sync` composite action keeps `CHANGELOG.md`, `CLAUDE.md`, and `ROADMAP.md` aligned with the new `plugin.json` version in tool repos that still use the legacy commit-on-release model, where `release.yml` computes the bump and commits it to `main`. In that model `release.yml` only edits `plugin.json` and the README badge, which lets doc-consistency tests fail on every PR after a release until the docs are manually updated. This document is the contract that tool-repo `release.yml` workflows consume.
 
 > **Status:** newly scaffolded tool repos do not use this action. They bump the version and update these docs in the PR, and `release.yml` only tags (see [versioning.md](versioning.md)), because a release job that commits to `main` cannot run under the branch protection that [ci-cd.md](ci-cd.md) requires. The action stays supported for existing tool repos that still use the commit-on-release model until they migrate.
 
@@ -12,7 +12,7 @@ The `release-doc-sync` composite action keeps `CHANGELOG.md`, `CLAUDE.md`, and `
 
 ## Pinning
 
-Tool repos MUST consume this action via a floating tag (`@v1` or `@v1.MINOR`) or a full commit SHA, never `@main`: `@main` from a tool repo means every meta-repo PR can break every tool-repo release. The meta-repo's `release.yml` moves `v1` and the current `v1.MINOR` tag to each new `1.x.y` release automatically. The scaffold emits `@vMAJOR.MINOR`, derived from the meta `VERSION`, with a matching `meta-repo-ref`.
+Tool repos MUST consume this action via the meta-repo's `@vMAJOR.MINOR` floating tag or a full commit SHA, with `meta-repo-ref` unset or set to the same ref; never `@main` and never the bare `@vMAJOR` train. This is the same rule as the drift-check action (see [ci-cd.md](ci-cd.md)). `@main` from a tool repo means every meta-repo PR can break every tool-repo release, and mixing a `@v1` pin with a `meta-repo-ref` minor lets the action YAML and the script it runs drift apart. The meta-repo's `release.yml` moves the current `v1.MINOR` tag to each new `1.x.y` release automatically.
 
 The pin covers the sync script too. With `meta-repo-ref` unset, the action checks out `sync.py` at the same ref as the `uses:` pin (`github.action_ref`), so `action.yml` and the script always match. If that ref cannot be determined it falls back to `v1`, never `main`.
 
@@ -87,8 +87,9 @@ Insert one step between the existing `Update version files` step (which bumps `p
 
 - name: Sync doc version references
   if: steps.check.outputs.skip == 'false'
-  uses: TMHSDigital/Developer-Tools-Directory/.github/actions/release-doc-sync@v1
+  uses: TMHSDigital/Developer-Tools-Directory/.github/actions/release-doc-sync@v1.20
   with:
+    meta-repo-ref: v1.20
     plugin-version: ${{ steps.new.outputs.version }}
     previous-version: ${{ steps.current.outputs.version }}
 

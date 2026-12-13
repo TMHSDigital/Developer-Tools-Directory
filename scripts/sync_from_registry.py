@@ -12,9 +12,13 @@ Regenerated artifacts:
   - docs/index.html footer version (element id="footerVersion", from VERSION)
   - docs/index.html standards grid (<div class="standards-grid">, from standards/*.md)
   - docs/index.html standards count (element id="standardsCount")
+  - docs/index.html pre-rendered filter chips, tool cards and hero stats
+                                   (registry:filters / registry:cards markers)
   - docs/search-index.json         (registry-driven; skill/rule/MCP names are
                                     preserved and refreshed out-of-band by
                                     site-template/aggregate_search.py)
+  - docs/sitemap.xml and docs/robots.txt
+  - registry.schema.json           (JSON Schema from validate_registry.py)
   - CLAUDE.md cataloged tools     (between registry:tools:start / :end markers)
   - CLAUDE.md totals              (between registry:stats:start / :end markers)
 
