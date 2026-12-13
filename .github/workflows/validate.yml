@@ -225,14 +225,51 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
+        with:
+          # The commit metadata step walks the PR's commits.
+          fetch-depth: 0
 
       - name: No business email leak
         run: |
-          # Pattern uses a character class so this workflow file does not match itself.
-          if grep -rnE --include='*.py' --include='*.md' --include='*.j2' --include='*.json' --include='*.html' "tmhospitalitystrateg[i]es" . ; then
+          # Every tracked text file (workflows, .txt, .cjs, .toml, .cursorrules
+          # and the rest), not a fixed list of extensions (#342). The pattern
+          # uses a character class so this workflow file does not match itself.
+          if git grep -nIE "tmhospitalitystrateg[i]es" ; then
             echo "::error::Remove the real business email. Use contact@users.noreply.github.com or a placeholder."
             exit 1
           fi
+
+      # Author, committer and Signed-off-by addresses are published with the
+      # commits, so they must be GitHub noreply addresses (#342). Allowed:
+      # <user>@users.noreply.github.com (people, bots and apps), and the
+      # addresses GitHub itself stamps on web-UI and Dependabot commits.
+      - name: No personal addresses in commit metadata
+        if: github.event_name == 'pull_request'
+        shell: bash
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          allowed='(@users\.noreply\.github\.com|^noreply@github\.com|^support@github\.com)$'
+          bad=0
+          while IFS= read -r sha; do
+            while IFS=' ' read -r field email; do
+              if ! printf '%s\n' "$email" | grep -qiE "$allowed"; then
+                echo "::error::Commit $sha: the $field address is not a GitHub noreply address."
+                bad=1
+              fi
+            done < <(
+              git log -1 --format='author %ae%ncommitter %ce' "$sha"
+              git log -1 --format='%(trailers:key=Signed-off-by,valueonly,unfold)' "$sha" \
+                | sed -n 's/.*<\([^>]*\)>.*/sign-off \1/p'
+            )
+          done < <(git rev-list "${BASE_SHA}..${HEAD_SHA}")
+          if [ "$bad" -ne 0 ]; then
+            echo "Set git config user.email to your <id>+<login>@users.noreply.github.com address (GitHub settings, Emails), then rewrite the commits: git rebase --exec 'git commit --amend --no-edit --reset-author -s' <base>."
+            exit 1
+          fi
+          echo "All commit author, committer and sign-off addresses are GitHub noreply addresses."
 
       - name: No local filesystem paths
         run: |
@@ -358,7 +395,10 @@ jobs:
             exit 0
           fi
 
-          if git diff --name-only "${BASE_SHA}..${HEAD_SHA}" | grep -qxF 'VERSION'; then
+          # Three dots: diff from the merge base, so a VERSION bump that
+          # landed on main after this branch was cut does not count as the
+          # PR's own bump (#299).
+          if git diff --name-only "${BASE_SHA}...${HEAD_SHA}" | grep -qxF 'VERSION'; then
             echo "VERSION was modified in this PR. Check passed."
             exit 0
           fi
@@ -390,11 +430,11 @@ jobs:
         run: pip install -r requirements-test.txt
 
       # Part of the required "Run drift_check tests" gate via the aggregator
-      # (#184). Pinned so a ruff release cannot fail unrelated PRs.
+      # (#184). ruff is pinned in requirements-test.txt (installed above), so
+      # a ruff release cannot fail unrelated PRs, Dependabot sees the pin, and
+      # local lint matches CI (#352).
       - name: Lint Python (ruff)
-        run: |
-          pip install ruff==0.15.22
-          ruff check scripts tests site-template scaffold
+        run: ruff check scripts tests site-template scaffold
 
       - name: Run tests
         env:
