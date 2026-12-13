@@ -128,6 +128,8 @@ def build_index(
             entry["mcpTools"] = [t["name"] for t in mcp_tools]
         else:
             entry["mcpTools"] = scan_source_tool_names(repo_root)
+        if "anchors" in entry:
+            sync.set_site_anchors(entry)  # ids follow the fresh names (#323)
 
     return index
 
