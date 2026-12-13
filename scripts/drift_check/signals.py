@@ -25,7 +25,9 @@ list-of-objects) demands it.
 """
 from __future__ import annotations
 
+import importlib.util
 import re
+import sys
 from pathlib import Path
 from typing import Optional
 
@@ -33,11 +35,29 @@ from .semver import parse_version
 from .models import SignalFormat, SignalResult
 
 
+def _load_frontmatter_split():
+    """The shared frontmatter splitter (#317). It lives in
+    ``site-template/frontmatter_split.py`` because tool-repo Pages builds
+    sparse-check-out only that directory; the drift checker always runs from
+    a full checkout of this repo, so it loads the module by path."""
+    name = "frontmatter_split"
+    module = sys.modules.get(name)
+    if module is None:
+        path = Path(__file__).resolve().parents[2] / "site-template" / f"{name}.py"
+        spec = importlib.util.spec_from_file_location(name, path)
+        module = importlib.util.module_from_spec(spec)
+        sys.modules[name] = module
+        spec.loader.exec_module(module)
+    return module
+
+
+split_frontmatter = _load_frontmatter_split().split_frontmatter
+
+
 BOM = b"\xef\xbb\xbf"
 _HTML_MARKER_RE = re.compile(
     rb"^<!--\s*standards-version\s*:\s*(\S+?)\s*-->\s*$"
 )
-_YAML_FENCE_RE = re.compile(rb"^---\s*$")
 _YAML_KEY_RE = re.compile(
     rb"^standards-version\s*:\s*(.+?)\s*$"
 )
@@ -110,23 +130,12 @@ def _detect_html_comment(body: bytes) -> Optional[SignalResult]:
 
 
 def _detect_yaml_frontmatter(body: bytes) -> Optional[SignalResult]:
-    lines = _split_lines_keep_eol(body)
-    if not lines:
+    # An unclosed block runs to EOF: a marker is still found when the
+    # closing fence was lost.
+    fm = split_frontmatter(body, allow_unclosed=True)
+    if fm is None:
         return None
-    # First line must be the opening fence.
-    if not _YAML_FENCE_RE.match(lines[0].rstrip(b"\r")):
-        return None
-    # Find the closing fence on or after line 2.
-    close_idx: Optional[int] = None
-    for i in range(1, len(lines)):
-        if _YAML_FENCE_RE.match(lines[i].rstrip(b"\r")):
-            close_idx = i
-            break
-    if close_idx is None:
-        # Unclosed frontmatter - still scan; treat up to EOF as the block.
-        close_idx = len(lines)
-    for i in range(1, close_idx):
-        line = lines[i].rstrip(b"\r")
+    for i, line in enumerate(fm.lines):
         m = _YAML_KEY_RE.match(line)
         if not m:
             continue
@@ -138,7 +147,7 @@ def _detect_yaml_frontmatter(body: bytes) -> Optional[SignalResult]:
         return SignalResult(
             version=version,
             format="yaml-frontmatter",
-            line=i + 1,
+            line=i + 2,
             raw_value=raw_value,
             malformed=version is None,
         )
