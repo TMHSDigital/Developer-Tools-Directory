@@ -272,7 +272,7 @@
     "homepage": "https://tmhsdigital.github.io/cfx-mcp/",
     "skills": 0,
     "rules": 0,
-    "mcpTools": 3,
+    "mcpTools": 5,
     "extras": {},
     "topics": [],
     "status": "experimental",
@@ -290,7 +290,7 @@
     "category": "3d-media",
     "homepage": "https://tmhsdigital.github.io/Blender-Developer-Tools/",
     "skills": 26,
-    "rules": 16,
+    "rules": 26,
     "mcpTools": 0,
     "extras": {
       "snippets": 17,
