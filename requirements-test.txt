@@ -10,4 +10,4 @@ Jinja2>=3.1.6,<4.0
 jsonschema>=4.23,<5.0
 # ruff is pinned exactly so a ruff release cannot fail unrelated PRs; CI lints
 # with this pin (validate.yml) and Dependabot proposes the bumps (#352).
-ruff==0.15.22
+ruff==0.17.7
