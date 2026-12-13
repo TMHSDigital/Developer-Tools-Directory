@@ -26,6 +26,23 @@ jobs:
       - name: Validate registry schema
         run: python3 scripts/validate_registry.py
 
+      # Lifecycle (#320): compare with the base branch's registry.json and
+      # reject removed entries and status changes standards/lifecycle.md does
+      # not allow. [lifecycle-override] in the PR title or body downgrades
+      # them to warnings.
+      - name: Check lifecycle transitions against the base branch
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          OVERRIDE: ${{ contains(github.event.pull_request.title, '[lifecycle-override]') || contains(github.event.pull_request.body, '[lifecycle-override]') }}
+        run: |
+          git fetch --no-tags --depth=1 origin "$BASE_SHA"
+          base="$RUNNER_TEMP/base-registry.json"
+          git show "$BASE_SHA:registry.json" > "$base"
+          flag=""
+          if [ "$OVERRIDE" = "true" ]; then flag="--allow-lifecycle-override"; fi
+          python3 scripts/validate_registry.py --base "$base" $flag
+
   validate-docs:
     permissions:
       contents: read
