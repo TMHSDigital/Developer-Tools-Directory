@@ -182,7 +182,7 @@ Open `docs/index.html` in a browser. The page embeds all its data (table rows, c
 - Docs site structure (`scripts/check_docs_site.py`: required elements, embedded JSON, one row and detail row per shown tool, no cross-origin resources, `node --check` on the inline scripts)
 - Catalog browser smoke (`tests/browser/catalog_smoke.cjs` in headless Chromium: search and capability view, stack links, sorting, URL state and old-link mapping, empty state and reset, no horizontal scroll at 390px; not a required check)
 - Scaffold Python syntax check
-- Scaffold dry-run test (generates repo, verifies key files exist, scans for leaked business email)
+- Scaffold dry-run test (renders the three archetypes for the YAML parse, the npm build and a leaked-business-email scan; the key-file and shape checks are pytest cases)
 - `sync-check` job: runs `python scripts/sync_from_registry.py --check` and fails on drift
 - `safety-scan` job: blocks leaked business emails, drive-letter paths, unsafe DOM sinks (`innerHTML`/`eval` in `docs/`), and committed credential files
 - `version-bump-check` job (PR only): requires a `VERSION` bump when the PR title or any commit is `feat:` or `fix:` (the title matters because squash merges use it as the commit subject); opt out with `[skip version]`

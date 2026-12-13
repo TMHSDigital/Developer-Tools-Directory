@@ -54,7 +54,10 @@ def test_action_steps_have_required_actions(action_doc):
     assert any("actions/setup-python" in u for u in uses), "missing setup-python"
     # At least one shell step running the cli
     shell_runs = [s.get("run", "") for s in steps if "run" in s]
-    assert any("scripts/drift_check/cli.py" in r for r in shell_runs)
+    # Module form (#192), from the checker checkout root.
+    assert any("python -m scripts.drift_check.cli" in r for r in shell_runs)
+    run_step = next(s for s in steps if s.get("id") == "run")
+    assert run_step.get("working-directory") == ".drift-checker"
 
 
 def test_workflow_has_all_four_triggers(workflow_doc):

@@ -9,11 +9,14 @@ acceptance criteria:
         path missing, every remote snapshot failed, a sticky-issue failure
         without --sticky-best-effort, or an unexpected exception)
 
-Invocation::
+Invocation, from the repo root (the composite action uses this form)::
 
-    python scripts/drift_check/cli.py --local /path/to/CFX-Developer-Tools
-    python scripts/drift_check/cli.py --local <path> --format json
-    python scripts/drift_check/cli.py --local <path> --fix
+    python -m scripts.drift_check.cli --local /path/to/CFX-Developer-Tools
+    python -m scripts.drift_check.cli --local <path> --format json
+    python -m scripts.drift_check.cli --local <path> --fix
+
+``python scripts/drift_check/cli.py ...`` still works for older docs and
+local habits; see the sys.path note below.
 
 ``--fix`` delegates to the stamper scripts that ship in this repo under
 ``scripts/`` (``add_frontmatter.py``, ``add_comment_marker.py``); pass

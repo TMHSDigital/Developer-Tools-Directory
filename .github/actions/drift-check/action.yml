@@ -221,8 +221,10 @@ runs:
         # once and the summary, counts, exit code and sticky issue all come
         # from the same snapshot (#162). stderr is kept too, so a tool error
         # can name its cause in the final annotation (#305).
+        # Module form (#192): runs from the checker checkout root, so the
+        # package imports resolve without touching sys.path.
         rm -f "$OUT_DIR/drift-findings.json" "$OUT_DIR/drift-stderr.txt"
-        python scripts/drift_check/cli.py \
+        python -m scripts.drift_check.cli \
           "${EXTRA_ARGS[@]}" \
           --format "$INPUT_FORMAT" \
           --json-output "$OUT_DIR/drift-findings.json" \

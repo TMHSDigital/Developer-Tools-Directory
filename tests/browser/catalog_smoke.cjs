@@ -98,6 +98,23 @@ const search = (page) => new URL(page.url()).search;
   check(/Shader Development/.test(rows[0] ? rows[0].hint : ""), "row hint names the Shader Development skill");
   check(search(page) === "?q=unity+shader&view=tools", "Tools tab writes ?view=tools");
 
+  // Tabs follow the WAI-ARIA keyboard pattern: Home/End and the arrows move
+  // selection and focus together.
+  await page.focus("#tabTools");
+  await page.keyboard.press("Home");
+  check(
+    (await page.getAttribute("#tabCaps", "aria-selected")) === "true" &&
+      (await page.evaluate(() => document.activeElement.id)) === "tabCaps",
+    "Home selects and focuses the first tab",
+  );
+  await page.keyboard.press("ArrowRight");
+  check((await page.getAttribute("#tabTools", "aria-selected")) === "true", "ArrowRight selects the Tools tab");
+  check((await page.getAttribute("#tabCaps", "tabindex")) === "-1", "only the selected tab is in the Tab order");
+  check(
+    (await page.$$eval("#toolRows tr.row", (r) => r.every((x) => x.querySelector(':scope > th[scope="row"] .rowbtn')))),
+    "each tool row is headed by its name cell",
+  );
+
   // #323: a hit on a fleet site (pagesType static) links to the row's anchor.
   await page.goto(`${PAGE}?q=container%20logs`);
   groups = await capGroups(page);

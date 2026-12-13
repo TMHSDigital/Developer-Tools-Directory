@@ -22,9 +22,6 @@ def _site(**extra) -> str:
     """Minimal site.json matching what the scaffold emits."""
     site = {
         "accent": "#7c3aed",
-        "accentLight": "#a78bfa",
-        "heroGradientFrom": "#0d1117",
-        "heroGradientTo": "#161b22",
         "links": {"github": "https://github.com/TMHSDigital/Sample"},
         "installSteps": ["Install it"],
     }
@@ -163,9 +160,25 @@ def test_rule_keeps_description_and_scope_in_any_order(tmp_path: Path, frontmatt
 
 
 def test_rule_without_frontmatter_uses_first_body_line(tmp_path: Path):
-    _write(tmp_path / "rules" / "plain-rule.md", "# Plain\n\nUse tabs: always.\n")
+    _write(tmp_path / "rules" / "plain-rule.mdc", "# Plain\n\nUse tabs: always.\n")
     [rule] = bs.parse_rules(tmp_path)
     assert rule == {"name": "Plain Rule", "description": "Use tabs: always.", "scope": ""}
+
+
+def test_only_mdc_files_are_rules_for_the_site_and_the_drift_checker(tmp_path: Path):
+    """#192: one rule-file test. A rules/README.md or a .md note is not a
+    rule for the site, the search index counts, or the drift checker."""
+    from scripts.drift_check.snapshot import _collect_paths
+
+    _write(tmp_path / "rules" / "style.mdc", "---\ndescription: Style\n---\n")
+    _write(tmp_path / "rules" / "UPPER.MDC", "---\ndescription: Upper\n---\n")
+    _write(tmp_path / "rules" / "README.md", "# About these rules\n")
+    _write(tmp_path / "rules" / "notes.md", "Notes\n")
+    (tmp_path / "rules" / "nested.mdc").mkdir()
+    site_rules = sorted(r["name"] for r in bs.parse_rules(tmp_path))
+    drift_rules = sorted(p.name for p in _collect_paths(tmp_path) if p.parent.name == "rules")
+    assert site_rules == ["Style", "UPPER"]
+    assert drift_rules == ["UPPER.MDC", "style.mdc"]
 
 
 def test_rule_with_scaffold_placeholder_globs_has_no_scope(tmp_path: Path):
