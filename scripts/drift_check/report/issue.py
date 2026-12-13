@@ -65,6 +65,9 @@ def make_gh_runner(gh_token: str | None = None) -> GhRunner:
                 input=stdin,
                 capture_output=True,
                 text=True,
+                # gh speaks UTF-8; the Windows locale code page would garble
+                # the parsed JSON and fail to encode the issue body (#308).
+                encoding="utf-8",
                 env=env,
                 timeout=GH_TIMEOUT_SECONDS,
             )

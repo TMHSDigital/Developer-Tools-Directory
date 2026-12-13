@@ -58,6 +58,7 @@ class VersionSignalCheck:
                             + (f" (reason: {pragma.reason})" if pragma.reason else "")
                         ),
                         suggested_fix=None,
+                        code="pragma-skipped",
                     )
                 )
                 continue

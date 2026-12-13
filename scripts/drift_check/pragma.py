@@ -23,6 +23,10 @@ Two locations, three accepted shapes:
           reason: tracking 1.5 for compatibility
         - check: required-refs
 
+  A YAML block list of bare names (``- version-signal`` items) is read like
+  the short form, and a trailing ``# comment`` is ignored in every form
+  (#338).
+
 Malformed pragmas degrade gracefully: we skip the offending directive and
 return whatever we could parse. The parser never raises.
 
@@ -142,7 +146,7 @@ def _extract_yaml_pragmas(content: bytes) -> Sequence[Pragma]:
 def _parse_yaml_pragma_field(
     lines: List[bytes], close_idx: int, start: int
 ) -> Sequence[Pragma]:
-    first = lines[start].decode("utf-8", errors="replace")
+    first = _strip_yaml_comment(lines[start].decode("utf-8", errors="replace"))
     after_colon = first.split(":", 1)[1].strip()
     pragma_line = start + 1
 
@@ -172,7 +176,7 @@ def _parse_yaml_pragma_field(
     current_reason: Optional[str] = None
     current_line = pragma_line
     while i < close_idx:
-        raw = lines[i].decode("utf-8", errors="replace")
+        raw = _strip_yaml_comment(lines[i].decode("utf-8", errors="replace"))
         # A non-indented line ends the block.
         if raw and not raw.startswith((" ", "\t", "-")):
             # Could be a dash at col 0 for list items; handled above.
@@ -195,6 +199,9 @@ def _parse_yaml_pragma_field(
             item = stripped[2:].strip()
             if item.startswith("check:"):
                 current_check = item.split(":", 1)[1].strip().strip("'\"")
+            elif ":" not in item:
+                # Block-list form: ``- version-signal`` names the check.
+                current_check = item.strip("'\"")
         elif stripped.startswith("check:"):
             current_check = stripped.split(":", 1)[1].strip().strip("'\"")
         elif stripped.startswith("reason:"):
@@ -216,3 +223,18 @@ def _parse_yaml_pragma_field(
         )
 
     return tuple(p for p in out if _looks_like_check_name(p.check_name))
+
+
+def _strip_yaml_comment(line: str) -> str:
+    """Drop a YAML comment: a ``#`` at the start of the line or after
+    whitespace, outside quotes. The rest of the line is kept as-is."""
+    quote: Optional[str] = None
+    for idx, ch in enumerate(line):
+        if quote:
+            if ch == quote:
+                quote = None
+        elif ch in "'\"":
+            quote = ch
+        elif ch == "#" and (idx == 0 or line[idx - 1] in " \t"):
+            return line[:idx].rstrip()
+    return line

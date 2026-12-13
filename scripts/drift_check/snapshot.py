@@ -286,7 +286,15 @@ def build_local_snapshot(
 # ---------------------------------------------------------------------------
 
 
-GIT_TIMEOUT_SECONDS = 300
+# Per git call. A clone of the sparse fleet paths takes seconds; a call
+# still running after two minutes is stalled, and a stalled repo must not
+# eat the job's whole budget (#307).
+GIT_TIMEOUT_SECONDS = 120
+
+
+class RemoteSnapshotTimeout(RemoteSnapshotError):
+    """A git call hit ``GIT_TIMEOUT_SECONDS``. Not an auth failure, so the
+    anonymous retry is skipped: it would only stall again (#307)."""
 
 
 def _git_auth_env(token: str) -> dict[str, str]:
@@ -332,10 +340,14 @@ def _run_git(
             env=full_env,
             capture_output=True,
             text=True,
+            # git output is UTF-8 and only reaches error messages; never let
+            # the Windows locale code page garble or reject it (#308).
+            encoding="utf-8",
+            errors="replace",
             timeout=GIT_TIMEOUT_SECONDS,
         )
     except subprocess.TimeoutExpired:
-        raise RemoteSnapshotError(
+        raise RemoteSnapshotTimeout(
             _redact(f"git {' '.join(args)} timed out after {GIT_TIMEOUT_SECONDS}s", redact)
         ) from None
     if check and result.returncode != 0:
@@ -395,6 +407,10 @@ def _sparse_clone(
         else:
             try:
                 _run_git(clone_args, env=_git_auth_env(token), redact=(token,))
+            except RemoteSnapshotTimeout:
+                # A stalled network is not a rejected token: retrying
+                # anonymously would only stall a second time (#307).
+                raise
             except RemoteSnapshotError as auth_exc:
                 # An expired or revoked token must not take the public fleet
                 # down with it (#260): retry once without credentials. A

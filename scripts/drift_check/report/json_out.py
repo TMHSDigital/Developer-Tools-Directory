@@ -13,12 +13,18 @@ Output shape::
     }
 
 ``checked_at`` is UTC ISO-8601 with second precision, suffixed ``Z``.
+
+When the run upserted the sticky issue, a ``sticky_issue`` object
+(``{"action": ..., "url": ..., "error": ...}``) is added; ``action`` is one
+of created, updated, reopened, closed, no_op or failed. The composite
+action reads it from here rather than from stdout (#359). Each finding has
+an optional ``code``, a stable reason that does not change with wording.
 """
 from __future__ import annotations
 
 import json
 from datetime import datetime, timezone
-from typing import Iterable, Sequence
+from typing import Iterable, Optional, Sequence
 
 from ..models import Finding, RepoSnapshot
 
@@ -29,6 +35,7 @@ def render(
     *,
     verbose: bool = False,
     now: datetime | None = None,
+    sticky: Optional[dict] = None,
 ) -> str:
     findings_list = list(findings)
     if not verbose:
@@ -64,6 +71,8 @@ def render(
         "repos": repos_out,
         "summary": summary,
     }
+    if sticky is not None:
+        payload["sticky_issue"] = sticky
     return json.dumps(payload, indent=2, sort_keys=False) + "\n"
 
 
@@ -75,4 +84,5 @@ def _finding_to_dict(f: Finding) -> dict:
         "severity": f.severity,
         "message": f.message,
         "suggested_fix": f.suggested_fix,
+        "code": f.code,
     }

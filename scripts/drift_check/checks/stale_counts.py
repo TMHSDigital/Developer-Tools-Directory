@@ -191,6 +191,7 @@ class StaleCountsCheck:
                             "skipped by drift-ignore pragma"
                             + (f" (reason: {pragma.reason})" if pragma.reason else "")
                         ),
+                        code="pragma-skipped",
                     )
                 )
                 continue
