@@ -11,15 +11,16 @@
 #      which is where the drift_check Python package lives. Tool repos that
 #      consume this action only need to reference it by tag; they do NOT
 #      need to vendor the checker.
-#   2. Sets up Python and installs runtime deps (drift_check is stdlib-only
-#      today, but pip install -r requirements.txt runs anyway in case it
-#      grows deps in Phase 3).
+#   2. Sets up Python. drift_check is stdlib-only, so nothing is installed
+#      (#351): the meta-repo requirements.txt is the scaffold's, not the
+#      checker's.
 #   3. Runs the checker in `self` mode (caller's checkout) or `all` mode
 #      (every live repo in registry.json, i.e. every status except
 #      deprecated and archived, via sparse-checkout).
 #   4. Optionally upserts the sticky drift issue (meta-repo only).
-#   5. Writes a step summary and exposes counts as outputs so the calling
-#      workflow can branch on them.
+#   5. Writes a step summary, prints one annotation per error / warning
+#      finding, and exposes counts as outputs so the calling workflow can
+#      branch on them.
 #
 # Pinning rule: tool repos MUST consume this action via a floating
 # @vMAJOR.MINOR tag (or a SHA), never @main. The meta-repo's release.yml
@@ -83,7 +84,7 @@ inputs:
 
 outputs:
   exit-code:
-    description: 'drift checker exit code: 0=clean, 1=drift, 2=tool error'
+    description: 'drift checker exit code: 0 = no finding at or above fail-on (lower-severity findings may exist), 1 = findings at or above fail-on, 2 = tool error'
     value: ${{ steps.run.outputs.exit-code }}
   error-count:
     description: 'number of error-severity findings'
@@ -92,7 +93,7 @@ outputs:
     description: 'number of warning-severity findings'
     value: ${{ steps.run.outputs.warning-count }}
   sticky-issue-action:
-    description: 'one of: created, updated, reopened, closed, no_op, skipped'
+    description: 'one of: created, updated, reopened, closed, no_op (upsert ran), failed (upsert errored; best-effort, the job does not fail for it), skipped (not requested for this run: partial run or no token), unknown (the checker did not report a result, for example it exited 2 first)'
     value: ${{ steps.sticky.outputs.action }}
 
 runs:
@@ -132,16 +133,6 @@ runs:
       uses: actions/setup-python@v7
       with:
         python-version: ${{ inputs.python-version }}
-
-    - name: Install dependencies (best-effort)
-      shell: bash
-      working-directory: .drift-checker
-      run: |
-        if [ -f requirements.txt ]; then
-          pip install -r requirements.txt
-        else
-          echo "no requirements.txt - drift_check is stdlib-only, skipping"
-        fi
 
     - name: Resolve meta-commit
       id: meta
@@ -229,15 +220,21 @@ runs:
 
         # One invocation produces every artifact, so the fleet is cloned
         # once and the summary, counts, exit code and sticky issue all come
-        # from the same snapshot (#162).
+        # from the same snapshot (#162). stderr is kept too, so a tool error
+        # can name its cause in the final annotation (#305).
+        rm -f "$OUT_DIR/drift-findings.json" "$OUT_DIR/drift-stderr.txt"
         python scripts/drift_check/cli.py \
           "${EXTRA_ARGS[@]}" \
           --format "$INPUT_FORMAT" \
           --json-output "$OUT_DIR/drift-findings.json" \
           --meta-commit "$META_SHA" \
           --fail-on "$FAIL_ON" \
-          "${STICKY_ARGS[@]}" | tee "$OUT_DIR/drift-stdout.txt"
+          --gh-annotations \
+          "${STICKY_ARGS[@]}" \
+          2> >(tee "$OUT_DIR/drift-stderr.txt" >&2) | tee "$OUT_DIR/drift-stdout.txt"
         FINDINGS_RC=${PIPESTATUS[0]}
+        # Let the stderr tee finish writing before it is read below.
+        wait
 
         # Extract counts (default to 0 if jq missing or file absent).
         ERR=0; WARN=0
@@ -249,8 +246,30 @@ runs:
         echo "error-count=$ERR" >> "$GITHUB_OUTPUT"
         echo "warning-count=$WARN" >> "$GITHUB_OUTPUT"
 
+        # The sticky result comes from the JSON report, not from stdout
+        # text (#359). A failed best-effort upsert does not fail the job, so
+        # surface it as a warning annotation rather than a plain log line.
         if [ "$STICKY_STATE" = "requested" ]; then
-          ACTION=$(grep -oE 'Sticky issue: (created|updated|reopened|closed|no_op|failed)' "$OUT_DIR/drift-stdout.txt" | head -1 | awk '{print $3}')
+          # Python, not jq: setup-python guarantees it on every runner.
+          # First line: the action. Second line, if any: a warning command.
+          STICKY_OUT=$(python - "$OUT_DIR/drift-findings.json" <<'PY'
+        import json, sys
+        try:
+            sticky = json.load(open(sys.argv[1], encoding="utf-8")).get("sticky_issue") or {}
+        except (OSError, ValueError):
+            sticky = {}
+        action = str(sticky.get("action") or "")
+        print(action)
+        if action == "failed":
+            err = " ".join(str(sticky.get("error") or "unknown error").split()).replace("%", "%25")
+            print(f"::warning title=drift-check sticky issue::sticky-issue upsert failed: {err}")
+        PY
+          )
+          STICKY_OUT="${STICKY_OUT//$'\r'/}"
+          ACTION="${STICKY_OUT%%$'\n'*}"
+          if [ "$STICKY_OUT" != "$ACTION" ]; then
+            echo "${STICKY_OUT#*$'\n'}"
+          fi
           STICKY_STATE="${ACTION:-unknown}"
         fi
         echo "$STICKY_STATE" > "$OUT_DIR/drift-sticky-action.txt"
@@ -296,10 +315,16 @@ runs:
           exit 0
         fi
         echo "drift checker exit code: $RC"
+        CAUSE=""
+        if [ "$RC" = "2" ]; then
+          # Name the cause: the checker's first "error:" line (#305).
+          CAUSE=$(grep -m1 '^error: ' "${RUNNER_TEMP:-/tmp}/drift-stderr.txt" 2>/dev/null | cut -c1-500)
+          CAUSE="${CAUSE//'%'/'%25'}"
+        fi
         case "$RC" in
           0) echo "no drift detected" ;;
           1) echo "::error::drift detected - failing job per composite-action contract" ;;
-          2) echo "::error::tool error in drift checker" ;;
+          2) echo "::error::tool error in drift checker${CAUSE:+: $CAUSE}" ;;
           *) echo "::warning::unexpected exit code from drift checker: $RC" ;;
         esac
         exit "$RC"

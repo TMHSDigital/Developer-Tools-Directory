@@ -34,9 +34,9 @@ def _skill(repo: Path, name: str, version: str = "") -> Path:
     return path
 
 
-def _vs(name, severity, message):
+def _vs(name, severity, message, code=None):
     return Finding(repo="repo", file=Path(f"skills/{name}/SKILL.md"), check="version-signal",
-                   severity=severity, message=message)
+                   severity=severity, message=message, code=code)
 
 
 # ------------------------------ --fix branches ------------------------------
@@ -48,7 +48,8 @@ def test_fix_leaves_warn_and_pragma_skipped_findings_alone(tmp_path):
     before = (newer.read_text(encoding="utf-8"), skipped.read_text(encoding="utf-8"))
     findings = [
         _vs("newer", "warn", "tool is newer than meta"),
-        _vs("skipped", "info", "skipped by drift-ignore pragma"),
+        # Selected on the stable code, not the wording (#359).
+        _vs("skipped", "info", "ignored on request", code="pragma-skipped"),
         Finding(repo="repo", file=Path("README.md"), check="stale-counts", severity="warn", message="x"),
     ]
     assert cli._apply_fixes_live([_snap()], [repo], findings, SCRIPTS_DIR, META) == 0

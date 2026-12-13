@@ -31,7 +31,7 @@ from scripts.validate_registry import COUNTED_STATUSES  # noqa: E402
 
 REQUIRED_IDS = (
     "card-grid", "registry-data", "search-index", "toolSearch", "searchMeta",
-    "statusFilter", "stat-repos", "stat-skills", "stat-rules", "stat-mcp",
+    "statusFilter", "typeFilter", "stat-repos", "stat-skills", "stat-rules", "stat-mcp",
     "emptyState", "resetFilters",
 )
 REQUIRED_FILES = (
@@ -161,7 +161,10 @@ def check(root: Path, require_node: bool = False) -> list[str]:
             for i, body in enumerate(page.inline_scripts):
                 path = Path(tmp) / f"inline-{i}.js"
                 path.write_text(body, encoding="utf-8")
-                result = subprocess.run([node, "--check", str(path)], capture_output=True, text=True)
+                result = subprocess.run(
+                    [node, "--check", str(path)],
+                    capture_output=True, text=True, encoding="utf-8", errors="replace",
+                )
                 if result.returncode != 0:
                     detail = (result.stderr.strip().splitlines() or ["syntax error"])[-1]
                     errors.append(f"inline script {i + 1} is not valid JavaScript: {detail}")

@@ -83,3 +83,30 @@ def test_every_commit_is_parsed_not_only_the_first(tmp_path):
 def test_pr_title_skip_and_need(tmp_path):
     assert _run(tmp_path / "a", [["docs: a"]], title="feat: thing [skip version]").returncode == 0
     assert _run(tmp_path / "b", [["docs: a"]], title="feat: thing").returncode == 1
+
+
+def test_version_bump_on_main_after_branch_point_does_not_count(tmp_path):
+    """#299: main bumped VERSION after the PR branched. The base tip differs
+    from the PR head in VERSION, but the PR itself never touched it."""
+    bash = shutil.which("bash")
+    if not bash:
+        pytest.skip("bash needed")
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    _git(repo, "init", "-q", "-b", "main")
+    (repo / "VERSION").write_text("1.0.0\n", encoding="utf-8")
+    _git(repo, "add", "VERSION")
+    _git(repo, "commit", "-q", "-m", "base")
+    _git(repo, "checkout", "-q", "-b", "feature")
+    (repo / "f").write_text("x", encoding="utf-8")
+    _git(repo, "add", "f")
+    _git(repo, "commit", "-q", "-m", "feat: no bump of its own")
+    head = _git(repo, "rev-parse", "HEAD")
+    _git(repo, "checkout", "-q", "main")
+    (repo / "VERSION").write_text("1.1.0\n", encoding="utf-8")
+    _git(repo, "commit", "-q", "-am", "chore: release 1.1.0")
+    base = _git(repo, "rev-parse", "HEAD")
+    env = {**os.environ, "BASE_SHA": base, "HEAD_SHA": head, "PR_TITLE": "feat: no bump of its own"}
+    proc = subprocess.run([bash, "-c", _script()], cwd=repo, env=env, capture_output=True, text=True)
+    assert proc.returncode == 1, proc.stdout + proc.stderr
+    assert "require a VERSION bump" in proc.stdout + proc.stderr

@@ -1,4 +1,4 @@
-Outbound license: CC-BY-NC-ND-4.0 (Creative Commons Attribution-NonCommercial-NoDerivatives 4.0 International), full text below.
+Outbound license: CC-BY-NC-ND-4.0 (Creative Commons Attribution-NonCommercial-NoDerivatives 4.0 International), summary below; full legal code at https://creativecommons.org/licenses/by-nc-nd/4.0/legalcode
 
 Inbound contribution grant: see CONTRIBUTING.md. Contributors grant TMHSDigital a broader inbound license (DCO + explicit grant) because the "inbound = outbound" pattern cannot apply here - outbound terms forbid derivatives, but every pull request is a derivative. The inbound grant resolves this.
 
@@ -27,4 +27,4 @@ Under the following terms:
 No additional restrictions - You may not apply legal terms or technological
 measures that legally restrict others from doing anything the license permits.
 
-Full license text: https://creativecommons.org/licenses/by-nc-nd/4.0/legalcode
+Full legal code: https://creativecommons.org/licenses/by-nc-nd/4.0/legalcode

@@ -39,12 +39,28 @@ def _base(meta_repo: Path) -> list[str]:
     return ["--meta-repo", str(meta_repo), "--config", "nonexistent.json"]
 
 
-def test_remote_without_token_errors(capsys, meta_repo: Path, monkeypatch):
+def test_remote_without_token_warns_and_clones_anonymously(capsys, meta_repo: Path, monkeypatch):
+    """#260: no token is a warning and an anonymous clone, not an error.
+    build_remote_snapshot is patched so the test never touches the network
+    (#353)."""
     monkeypatch.delenv("DRIFT_CHECK_TOKEN", raising=False)
     monkeypatch.delenv("GITHUB_TOKEN", raising=False)
-    rc = cli.main(["--remote", "TMHSDigital/Alpha", *_base(meta_repo)])
-    assert rc == 2
-    assert "gh-token" in capsys.readouterr().err.lower()
+    seen = []
+
+    def fake_remote(repo_slug, **kw):
+        seen.append((repo_slug, kw["gh_token"]))
+        from scripts.drift_check.models import RepoConfig, RepoSnapshot
+        return RepoSnapshot(
+            slug=repo_slug, repo_type="cursor-plugin", files={},
+            meta_version=kw["meta_version"], meta_commit=kw["meta_commit"],
+            config=RepoConfig(slug=repo_slug, repo_type="cursor-plugin"),
+        )
+
+    with patch("scripts.drift_check.cli.build_remote_snapshot", side_effect=fake_remote):
+        rc = cli.main(["--remote", "TMHSDigital/Alpha", *_base(meta_repo)])
+    assert seen == [("Alpha", "")], "one anonymous (empty-token) clone attempt"
+    assert "warning: no --gh-token" in capsys.readouterr().err
+    assert rc == 0
 
 
 def test_all_without_registry_errors(capsys, tmp_path: Path):

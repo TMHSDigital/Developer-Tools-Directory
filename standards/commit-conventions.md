@@ -1,6 +1,6 @@
 # Commit Conventions
 
-All TMHSDigital developer tool repos use [Conventional Commits](https://www.conventionalcommits.org/). The release workflow parses commit messages to determine version bumps automatically.
+All TMHSDigital developer tool repos use [Conventional Commits](https://www.conventionalcommits.org/). Commit types guide the version bump the author makes in the PR; the release workflow only tags the version the PR set and never computes a bump from commits (see [versioning.md](versioning.md)).
 
 ## Format
 
@@ -18,18 +18,20 @@ All TMHSDigital developer tool repos use [Conventional Commits](https://www.conv
 
 ## Types and Version Bumps
 
+The Bump column is the bump the author makes in the PR when the PR should ship a release. "None required" means the PR can merge without changing the version; if you do want to release it, bump patch.
+
 | Type | Bump | When to use |
 | --- | --- | --- |
 | `feat:` | **minor** | A new feature, skill, rule, MCP tool, or capability |
-| `feat!:` | **major** | A breaking change (also triggered by `BREAKING CHANGE` in footer) |
+| `feat!:` | **major** | A breaking change (also signaled by `BREAKING CHANGE` in footer) |
 | `fix:` | patch | A bug fix |
-| `chore:` | patch | Maintenance, dependency updates, CI changes |
-| `docs:` | patch | Documentation-only changes |
-| `refactor:` | patch | Code restructuring without behavior change |
-| `test:` | patch | Adding or updating tests |
-| `style:` | patch | Formatting, whitespace, linting fixes |
-| `perf:` | patch | Performance improvements |
-| `ci:` | patch | CI/CD workflow changes |
+| `perf:` | none required | Performance improvements |
+| `chore:` | none required | Maintenance, dependency updates |
+| `docs:` | none required | Documentation-only changes |
+| `refactor:` | none required | Code restructuring without behavior change |
+| `test:` | none required | Adding or updating tests |
+| `style:` | none required | Formatting, whitespace, linting fixes |
+| `ci:` | none required | CI/CD workflow changes |
 
 ## Examples
 

@@ -24,6 +24,7 @@ import datetime
 import json
 import re
 import sys
+import unicodedata
 from pathlib import Path
 from typing import Any, Optional
 
@@ -88,9 +89,21 @@ class ScaffoldError(Exception):
 
 
 def slugify(name: str) -> str:
-    slug = name.lower().strip()
-    slug = re.sub(r"[^a-z0-9]+", "-", slug)
-    return slug.strip("-")
+    """Kebab-case ASCII slug for ``name``.
+
+    Accented Latin letters fold to their base letter (NFKD, combining marks
+    dropped) instead of becoming separators. Raises ScaffoldError when
+    nothing usable is left (for example an all non-Latin name).
+    """
+    folded = unicodedata.normalize("NFKD", name)
+    folded = "".join(ch for ch in folded if not unicodedata.combining(ch))
+    slug = re.sub(r"[^a-z0-9]+", "-", folded.lower().strip()).strip("-")
+    if not slug:
+        raise ScaffoldError(
+            f"could not derive a slug from name {name!r}; pass --slug "
+            f"with a kebab-case ASCII slug"
+        )
+    return slug
 
 
 # A release VERSION may carry a semver prerelease and build metadata
@@ -389,10 +402,61 @@ def build_registry_entry(
     ``version`` field (removed in PR #73). Counts reflect generated content;
     a fresh repo has no MCP tools yet so ``mcpTools`` is 0.
     """
-    homepage = f"https://{REPO_OWNER.lower()}.github.io/{slug}/"
+    return make_entry(
+        name=name,
+        repo=f"{REPO_OWNER}/{slug}",
+        slug=slug,
+        description=description,
+        repo_type=repo_type,
+        homepage=f"https://{REPO_OWNER.lower()}.github.io/{slug}/",
+        skills=skill_count,
+        rules=rule_count,
+        mcp_tools=0,
+        topics=list(topics) if topics else [repo_type, "developer-tools"],
+        status=status,
+        license_id=SPDX[license_key],
+        category=category,
+        pages_type="static",
+        has_ci=True,
+        archetype="deployed-service" if deployed_service else None,
+        npm=f"{_validator().NPM_SCOPE}{slug}",
+    )
+
+
+def make_entry(
+    *,
+    name: str,
+    repo: str,
+    slug: str,
+    description: str,
+    repo_type: str,
+    homepage: str,
+    skills: int,
+    rules: int,
+    mcp_tools: int,
+    topics: list[str],
+    status: str,
+    license_id: str,
+    category: Optional[str] = None,
+    language: Optional[str] = None,
+    pages_type: str = "static",
+    has_ci: bool = True,
+    archetype: Optional[str] = None,
+    npm: Optional[str] = None,
+) -> dict[str, Any]:
+    """Assemble a registry.json entry in the canonical field order.
+
+    The one builder shared by the scaffold (``build_registry_entry``) and
+    ``scripts/register_tool.py``, so defaults and the mcp-server npm /
+    archetype rule live in one place. ``category`` defaults to the
+    validator's DEFAULT_CATEGORY and ``language`` to TypeScript for
+    mcp-servers, Python otherwise. For an mcp-server, ``archetype`` wins
+    over ``npm`` (a deployed service has no npm package); both are ignored
+    for other types.
+    """
     entry: dict[str, Any] = {
         "name": name,
-        "repo": f"{REPO_OWNER}/{slug}",
+        "repo": repo,
         "slug": slug,
         "description": description,
         "type": repo_type,
@@ -400,22 +464,22 @@ def build_registry_entry(
         # scripts/validate_registry.py); pass --category for a better fit.
         "category": category or _validator().DEFAULT_CATEGORY,
         "homepage": homepage,
-        "skills": skill_count,
-        "rules": rule_count,
-        "mcpTools": 0,
+        "skills": skills,
+        "rules": rules,
+        "mcpTools": mcp_tools,
         "extras": {},
-        "topics": list(topics) if topics else [repo_type, "developer-tools"],
+        "topics": list(topics),
         "status": status,
-        "language": "TypeScript" if repo_type == "mcp-server" else "Python",
-        "license": SPDX[license_key],
-        "pagesType": "static",
-        "hasCI": True,
+        "language": language or ("TypeScript" if repo_type == "mcp-server" else "Python"),
+        "license": license_id,
+        "pagesType": pages_type,
+        "hasCI": has_ci,
     }
     if repo_type == "mcp-server":
-        if deployed_service:
-            entry["archetype"] = "deployed-service"
-        else:
-            entry["npm"] = f"{_validator().NPM_SCOPE}{slug}"
+        if archetype:
+            entry["archetype"] = archetype
+        elif npm:
+            entry["npm"] = npm
     return entry
 
 

@@ -37,8 +37,9 @@ gh workflow run drift-check.yml --repo TMHSDigital/Developer-Tools-Directory
 gh run watch
 ```
 
-The run writes a step summary in every case. When drift is found the
-checker exits 1 and the job fails by design (the action's "Propagate
-checker exit code" step), so a red run with findings in the summary means
-the clones worked and there is drift to fix. A run where every repo shows
-`remote snapshot failed` means the clones are the problem.
+When drift is found the checker exits 1 and the job fails by design (the
+action's "Propagate checker exit code" step), so a red run with findings in
+the step summary means the clones worked and there is drift to fix. When
+the clones are the problem, look in the job log rather than the summary:
+if every clone fails, the `remote snapshot failed` errors appear only in
+the job log.

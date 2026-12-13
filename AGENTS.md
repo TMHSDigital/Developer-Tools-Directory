@@ -13,7 +13,7 @@ This is a **meta-repository** -- it does not contain a Cursor plugin or MCP serv
 - **`scaffold/`** -- Python repo generator (`create-tool.py`) with Jinja2 templates that produce a fully standards-compliant new tool repo.
 - **`scripts/`** -- automation utilities. `sync_from_registry.py` regenerates all derived artifacts from `registry.json`.
 - **`site-template/`** -- shared GitHub Pages build system for tool repos. `build_site.py` reads `.cursor-plugin/plugin.json`, `site.json`, `skills/`, `rules/`, and `mcp-tools.json` from a tool repo and renders `docs/index.html` via `template.html.j2`. Self-hosts Inter and JetBrains Mono fonts. Tool repos clone this directory in CI and run the build script at deploy time.
-- **`docs/`** -- static GitHub Pages catalog site (vanilla HTML/CSS/JS, no build step). Reads `registry.json` at runtime, falls back to an embedded copy.
+- **`docs/`** -- static GitHub Pages catalog site (vanilla HTML/CSS/JS, no build step). Embeds the registry, pre-rendered cards and the search index; fetches nothing at runtime.
 - **`assets/`** -- logo image.
 - **`.github/workflows/`** -- CI/CD for this repo. See [`.github/workflows/README.md`](.github/workflows/README.md) for the action-pinning convention and the full list.
 
@@ -51,7 +51,7 @@ Every PR must pass these 8 checks before it can be merged:
 
 Jobs:
 - `validate-registry`: `registry.json` is valid JSON and passes `scripts/validate_registry.py`
-- `validate-docs`: `docs/index.html` and the other catalog files exist
+- `validate-docs`: `scripts/check_docs_site.py` checks `docs/index.html` (required elements, embedded JSON, one card per shown tool, no cross-origin resources, `node --check` on the inline scripts)
 - `validate-scaffold`: the scaffold compiles, renders both repo types with `--no-register`, and the output passes born-green checks (including a real build of the generated mcp-server)
 - `sync-check`: `python scripts/sync_from_registry.py --check`
 - `safety-scan`: business email, local paths in tracked files, unsafe DOM sinks, credential file names, and a gitleaks content scan
@@ -87,9 +87,9 @@ python scripts/sync_from_registry.py --about
 
 This prints the exact `gh repo edit ...` command. Review and run it locally.
 
-### `release-drafter.yml` (runs on push to main and PR activity)
+### `release-drafter.yml` (runs on push to main)
 
-Auto-drafts release notes from merged PR titles/labels. Config in `.github/release-drafter.yml` defines categories (Features, Standards, Scaffold, Bug Fixes, Documentation, CI) and version resolution rules.
+Auto-drafts release notes from merged PR titles/labels. Config in `.github/release-drafter.yml` defines categories (Features, Standards, Scaffold, Bug Fixes, Documentation, CI / Infrastructure) and version resolution rules.
 
 ### `stale.yml` (weekly on Sunday midnight UTC)
 
@@ -203,8 +203,8 @@ Pure documentation -- no code. Each file documents a convention derived from ana
 ## Updating the scaffold
 
 1. Edit templates in `scaffold/templates/`
-2. If adding a new template file, update `scaffold/create-tool.py` to render it
-3. Test with: `python scaffold/create-tool.py --name "Test" --description "Test" --mcp-server --skills 2 --rules 1 --no-register --output /tmp/test` (without `--no-register` it adds a "Test" entry to `registry.json`)
+2. If adding a new template file, add a `write_file()` call for it in `_render_repo` in `scaffold/generator.py` (see "When editing scaffold/" below)
+3. Test with: `python scaffold/create-tool.py --name "Test" --description "Test" --mcp-server --skills 2 --rules 1 --no-register --output ../scaffold-test` (without `--no-register` it adds a "Test" entry to `registry.json`)
 4. CI runs a dry-run test on every push
 
 ## When editing registry.json
@@ -239,7 +239,7 @@ Pure documentation -- no code. Each file documents a convention derived from ana
   3. If the file is conditional (MCP-only, one repo type, deployed-service), wrap the call in the matching `if`
 - Always test changes locally before committing:
   ```
-  python scaffold/create-tool.py --name "Test" --description "Test" --mcp-server --skills 2 --rules 1 --no-register --output /tmp/test
+  python scaffold/create-tool.py --name "Test" --description "Test" --mcp-server --skills 2 --rules 1 --no-register --output ../scaffold-test
   ```
 - CI runs a scaffold dry-run test on every push. If you add a new required file, add a `test -f` check to the `validate.yml` scaffold test step.
 - The `LICENSE.j2` template has conditional logic for MIT, Apache-2.0, and CC-BY-NC-ND-4.0. If adding a new license option, update both the template and the `LICENSE_FILES`/`SPDX` dicts in `scaffold/generator.py` (and `VALID_LICENSES` in `scripts/validate_registry.py`).
@@ -259,21 +259,21 @@ Pure documentation -- no code. Each file documents a convention derived from ana
 
 ## When editing docs/ (catalog site)
 
-- `docs/index.html` is the single-page catalog site. It embeds a copy of `registry.json` inside a `<script type="application/json" id="registry-data">` tag as a fallback for when the direct fetch fails.
+- `docs/index.html` is the single-page catalog site. It embeds a copy of `registry.json` inside a `<script type="application/json" id="registry-data">` tag; the page reads only that embedded copy and never fetches `registry.json`.
 - All CSS and JS are inline in `docs/index.html`; there is no separate stylesheet or script file. The inline script fetches nothing: it adds search, category and status filters, and URL state on top of the cards and stats that `sync_from_registry.py` pre-renders, using the embedded search index.
 - Never edit the generated regions by hand (`registry:cards`, `registry:filters`, the embedded JSON blocks, hero stats); change `registry.json` and run `python scripts/sync_from_registry.py`.
 - **No external CDN dependencies.** The site must work fully offline except for badge images. No jQuery, no Bootstrap, no Google Fonts.
-- The `pages.yml` workflow copies `registry.json` and `assets/` into `docs/` at deploy time. You do not need to manually place these files in `docs/`.
-- When testing locally, open `docs/index.html` directly in a browser. The embedded fallback will kick in since `registry.json` won't be in `docs/` locally.
+- The `pages.yml` workflow copies `registry.json` and `assets/` into `docs/` at deploy time (the published `registry.json` is for other consumers; the page does not load it). You do not need to manually place these files in `docs/`.
+- When testing locally, open `docs/index.html` directly in a browser. All its data is embedded, so it behaves the same from disk as on GitHub Pages.
 - Do not use `innerHTML` or `eval` with registry data. Use `textContent` for any user-facing text to prevent XSS.
 
 ## When editing workflows
 
-- **`validate.yml`** runs on PR and push to main. Jobs: registry validation, docs existence checks, scaffold render and born-green checks, registry sync-check, public-repo safety scan (business email, local paths, unsafe DOM sinks, credential file names, gitleaks content scan), the PR-only `version-bump-check`, and the pytest matrix (`test-matrix`, aggregated by `test-drift-check`). Keep checks fast - avoid installing unnecessary dependencies.
+- **`validate.yml`** runs on PR and push to main. Jobs: registry validation, docs site structure checks (`scripts/check_docs_site.py`), scaffold render and born-green checks, registry sync-check, public-repo safety scan (business email, local paths, unsafe DOM sinks, credential file names, gitleaks content scan), the PR-only `version-bump-check`, and the pytest matrix (`test-matrix`, aggregated by `test-drift-check`). Keep checks fast - avoid installing unnecessary dependencies.
 - **`sync.yml`** runs on push to main when `registry.json` changes. Regenerates derived artifacts and opens a PR via `peter-evans/create-pull-request` rather than pushing directly. It opens the PR with a short-lived token from the `TMHSDigital Dev-Tools Sync` GitHub App (`vars.SYNC_APP_CLIENT_ID` and `secrets.SYNC_APP_PRIVATE_KEY`, minted by `actions/create-github-app-token`), because a PR opened with `GITHUB_TOKEN` does not start the required checks. See `.github/workflows/README.md` ("Bot pull requests").
 - **`pages.yml`** deploys to GitHub Pages on push to main when `docs/`, `assets/`, or `registry.json` change. It copies `registry.json` into `docs/` and `assets/` into `docs/assets/` before uploading. Uses `actions/deploy-pages`.
 - **`release.yml`** creates a GitHub release on every push to main when `VERSION` is ahead of the latest git tag (there is no path filter; a merge that does not bump `VERSION` is a no-op). Version is read from the `VERSION` file at the repo root; release notes come from release-drafter's draft body or the commit log since the previous tag. `validate.yml`'s `version-bump-check` ensures `feat:` and `fix:` commits come with a `VERSION` bump (opt out with `[skip version]`). Has a concurrency guard - only one release can run at a time. The repo About section is updated locally via `python scripts/sync_from_registry.py --about`, never by this workflow.
-- **`release-drafter.yml`** auto-drafts release notes from merged PR titles/labels. Config is in `.github/release-drafter.yml`. Categories: Features, Standards, Scaffold, Bug Fixes, Documentation, CI/Infrastructure. PR labels come from `label-sync.yml` (changed file paths); the drafter runs only on pushes to main.
+- **`release-drafter.yml`** auto-drafts release notes from merged PR titles/labels. Config is in `.github/release-drafter.yml`. Categories: Features, Standards, Scaffold, Bug Fixes, Documentation, CI / Infrastructure. PR labels come from `label-sync.yml` (changed file paths); the drafter runs only on pushes to main.
 - **`stale.yml`** runs weekly (Sunday midnight UTC). Issues: 60-day stale, 14-day close, exempt `pinned`, `security`, `enhancement`. PRs: 30-day stale, 14-day close, exempt `pinned`, `security`, `dependencies`, `github_actions`, `python`.
 - **`codeql.yml`** runs Python security scanning on push/PR to main and weekly (Monday 06:00 UTC). Uses `github/codeql-action` v4.
 - **`drift-check.yml`**, **`fleet-counts.yml`** and **`catalog-refresh.yml`**: see "CI/CD workflows" above.
@@ -299,7 +299,7 @@ Pure documentation -- no code. Each file documents a convention derived from ana
 - **Required status checks:** `Validate registry.json`, `Validate docs site`, `Validate scaffold`, `Registry sync check`, `Public-repo safety scan`, `feat/fix commits require VERSION bump`, `CodeQL`, `Run drift_check tests`.
 - **Force pushes blocked** (`non_fast_forward` rule).
 - **Branch deletion blocked** (`deletion` rule).
-- **Signed commits** are enforced at commit-sign-off level by the DCO App status check (separate from the ruleset).
+- **DCO sign-off** (`Signed-off-by:`) is not enforced by any status check or app; the maintainer checks it at review.
 
 Agents must branch, push, and open a PR even for single-file edits. Direct pushes to `main` will be rejected by the ruleset.
 
