@@ -78,6 +78,11 @@ jobs:
           update-sticky-issue: ${{ github.event_name != 'pull_request' && inputs.repos == '' }}
           repos: ${{ inputs.repos }}
           meta-repo-ref: ${{ github.sha }}
+          # A pull request guards the checker code, so its verdict must not
+          # hinge on fleet warnings it did not cause (#325): fail only on
+          # errors or tool errors there. Push, schedule and dispatch keep
+          # warn, the fleet-report threshold.
+          fail-on: ${{ github.event_name == 'pull_request' && 'error' || 'warn' }}
 
       - name: Report outcome
         if: always()

@@ -40,8 +40,22 @@ class PlaceholdersCheck:
     name = NAME
 
     def run(self, snapshot: RepoSnapshot) -> Iterable[Finding]:
+        if NAME in snapshot.config.skip_checks:
+            return ()
+
         out: List[Finding] = []
         for path, fs in sorted(snapshot.files.items(), key=lambda kv: str(kv[0])):
+            pragma = next((p for p in fs.pragmas if p.check_name == NAME), None)
+            if pragma is not None:
+                out.append(Finding(
+                    repo=snapshot.slug, file=path, check=NAME, severity="info",
+                    message=(
+                        "skipped by drift-ignore pragma"
+                        + (f" (reason: {pragma.reason})" if pragma.reason else "")
+                    ),
+                    code="pragma-skipped",
+                ))
+                continue
             text = fs.content.decode("utf-8", errors="replace")
             for lineno, line in enumerate(text.splitlines(), start=1):
                 stripped = line.strip()

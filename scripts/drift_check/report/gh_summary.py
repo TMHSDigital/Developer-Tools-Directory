@@ -17,6 +17,7 @@ from pathlib import Path
 from typing import Iterable, List, Sequence
 
 from ..models import Finding, RepoSnapshot
+from .markdown import table_cell
 
 
 SEV_EMOJI = {"error": "❌", "warn": "⚠️", "info": "ℹ️"}
@@ -74,7 +75,7 @@ def render(
         for f in repo_findings:
             emoji = SEV_EMOJI.get(f.severity, "")
             file_label = str(f.file).replace("\\", "/") if f.file else "-"
-            msg = f.message.replace("|", "\\|")
+            msg = table_cell(f.message)
             lines.append(
                 f"| `{file_label}` | `{f.check}` | {emoji} {f.severity} | {msg} |"
             )
@@ -97,6 +98,31 @@ def _status_badge(errors: int, warnings: int) -> str:
     return "✅ clean"
 
 
+def render_failure(failures: Iterable[Finding]) -> str:
+    """Summary for a run that could not check any repo (#305): the cause of
+    each failure, so it outlives the raw job log."""
+    lines: List[str] = [
+        "## Drift check could not run",
+        "",
+        "Every remote snapshot failed, so no repo was checked and the sticky "
+        "issue was not updated. Causes:",
+        "",
+        "| Repo | Error |",
+        "| ---- | ----- |",
+    ]
+    for f in failures:
+        lines.append(f"| `{f.repo}` | {table_cell(f.message)} |")
+    lines.append("")
+    return "\n".join(lines) + "\n"
+
+
+def write_failure_summary(
+    failures: Iterable[Finding], *, env: dict[str, str] | None = None
+) -> Path:
+    """Append ``render_failure`` to ``$GITHUB_STEP_SUMMARY``."""
+    return _append(render_failure(failures), env)
+
+
 class GHSummaryError(Exception):
     """Raised when gh-summary rendering is requested outside Actions."""
 
@@ -110,6 +136,10 @@ def write_summary(
 ) -> Path:
     """Write the rendered summary to ``$GITHUB_STEP_SUMMARY``. Returns the
     path written. Raises ``GHSummaryError`` if the env var is not set."""
+    return _append(render(snapshots, findings, verbose=verbose), env)
+
+
+def _append(text: str, env: dict[str, str] | None) -> Path:
     env = env if env is not None else dict(os.environ)
     target = env.get("GITHUB_STEP_SUMMARY")
     if not target:
@@ -118,7 +148,6 @@ def write_summary(
             "running inside a GitHub Actions job (or set the env var manually)."
         )
     path = Path(target)
-    text = render(snapshots, findings, verbose=verbose)
     path.parent.mkdir(parents=True, exist_ok=True)
     # Actions runner appends multiple writes; use append mode to match.
     with path.open("a", encoding="utf-8") as fh:
