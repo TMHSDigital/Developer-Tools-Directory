@@ -16,6 +16,7 @@ jobs:
   tag-and-release:
     name: Tag and release
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       # main is protected and is NEVER written to by CI. Bump the version in
       # .cursor-plugin/plugin.json (and the docs that quote it) in your PR;
@@ -79,6 +80,35 @@ jobs:
             exit 1
           fi
           echo "No feat/fix commits since v${VERSION}; nothing to release."
+
+      # A run that failed after pushing the tag (for example `gh release
+      # create` hit an API error) leaves a tag with no GitHub Release, and the
+      # tag check above then skips forever. Resume it: point the floating tags
+      # at the existing tag and create the missing Release, without
+      # re-tagging. Any lookup error other than 404 fails rather than guessing.
+      - name: Resume a release whose tag exists without a GitHub Release
+        if: ${{ !cancelled() && steps.check.outputs.skip == 'true' }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ steps.ver.outputs.version }}
+        run: |
+          set -euo pipefail
+          tag="v$VERSION"
+          if err="$(gh api "repos/${GITHUB_REPOSITORY}/releases/tags/${tag}" --silent 2>&1)"; then
+            echo "Release $tag exists; nothing to resume."
+            exit 0
+          fi
+          if ! printf '%s' "$err" | grep -q 'HTTP 404'; then
+            echo "::error::could not look up the GitHub Release for $tag: $err"
+            exit 1
+          fi
+          echo "::warning::Tag $tag exists but has no GitHub Release (an earlier run stopped part-way); resuming the release."
+          IFS='.' read -r major minor _patch <<< "$VERSION"
+          git tag -f "v$major" "$tag"
+          git tag -f "v$major.$minor" "$tag"
+          git push origin "v$major" --force
+          git push origin "v$major.$minor" --force
+          gh release create "$tag" --title "$tag" --generate-notes --verify-tag
 
       - name: Tag and release
         if: steps.check.outputs.skip == 'false'

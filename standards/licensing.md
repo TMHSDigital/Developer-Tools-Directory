@@ -35,9 +35,12 @@ git commit -s -m "feat: add new skill"
 
 ### Enforcement mechanism
 
-Preferred: the built-in **GitHub DCO App** (a GitHub-maintained App enabled from repo settings). No workflow needed, no self-hosted action, no third-party code runs on PRs.
+Baseline (current practice): the maintainer checks every commit's `Signed-off-by:` trailer at review. The meta-repo has no DCO App installed and its `main` ruleset requires no sign-off status check, so a PR with an unsigned commit is not blocked automatically; the maintainer asks for a fixed sign-off before merging.
 
-Fallback: `tim-actions/dco` pinned by full commit SHA with `permissions: { pull-requests: read }`. Only used if the DCO App is unavailable.
+Optional automation, for repos that want a blocking check:
+
+- The built-in **GitHub DCO App** (a GitHub-maintained App enabled from repo settings). No workflow needed, no self-hosted action, no third-party code runs on PRs. Add its check to the branch ruleset if it should block merges.
+- Fallback: `tim-actions/dco` pinned by full commit SHA with `permissions: { pull-requests: read }`. Only used if the DCO App is unavailable.
 
 Never use unpinned or unaudited third-party DCO actions.
 
@@ -68,7 +71,7 @@ When creating a new tool via the scaffold, the default license is CC-BY-NC-ND-4.
 - `LICENSE` contains the full text.
 - `CONTRIBUTING.md` contains the inbound grant paragraph.
 - `registry.json` `license` field records the SPDX identifier.
-- DCO App is enabled on the repo.
+- Commits are signed off (`Signed-off-by:`) and the maintainer checks sign-off at review; enabling the DCO App is optional.
 
 ## Per-file license headers
 

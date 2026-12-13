@@ -128,8 +128,27 @@
           "developer-tooling"
         ],
         "description": "Catalog filter chip; defaults to developer-tooling."
+      },
+      "deprecation": {
+        "type": "object",
+        "description": "Sunset date and replacement slug; required while status is deprecated (standards/lifecycle.md).",
+        "required": [
+          "sunset"
+        ],
+        "properties": {
+          "sunset": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+          },
+          "replacement": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "additionalProperties": false
       }
     },
+    "additionalProperties": false,
     "allOf": [
       {
         "if": {
@@ -215,6 +234,40 @@
           "properties": {
             "npm": {
               "minLength": 7
+            }
+          }
+        }
+      },
+      {
+        "if": {
+          "properties": {
+            "status": {
+              "const": "deprecated"
+            }
+          },
+          "required": [
+            "status"
+          ]
+        },
+        "then": {
+          "required": [
+            "deprecation"
+          ]
+        }
+      },
+      {
+        "if": {
+          "required": [
+            "deprecation"
+          ]
+        },
+        "then": {
+          "properties": {
+            "status": {
+              "enum": [
+                "deprecated",
+                "archived"
+              ]
             }
           }
         }

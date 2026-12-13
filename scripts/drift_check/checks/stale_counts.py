@@ -39,6 +39,7 @@ from pathlib import Path
 from typing import Iterable, List, Set, Tuple
 
 from ..models import Finding, RepoSnapshot
+from ..signals import split_frontmatter
 
 
 NAME = "stale-counts"
@@ -54,7 +55,6 @@ _COUNT_RE = re.compile(
 # vs "weak" (plausibly a genuine count). We still warn on both, but the
 # suggested fix copy differs.
 _STRONG_UNITS = ("skill", "rule", "mcp tool", "command")
-_YAML_FENCE_RE = re.compile(rb"^---\s*$", re.MULTILINE)
 
 # DTD#12 (v1.9.0): files always skipped by stale-counts regardless of
 # config. Match by basename, case-insensitive, to tolerate ``Agents.md``
@@ -83,20 +83,15 @@ _DIALOGUE_LINE_RE = re.compile(
 
 def _strip_frontmatter(content: bytes) -> bytes:
     """If the file starts with a YAML frontmatter block, strip it and
-    return the body only. Otherwise return content unchanged."""
-    # A leading BOM must not hide the block (#155); the BOM has no newline,
-    # so line offsets computed from the original content stay correct.
-    data = content[3:] if content.startswith(b"\xef\xbb\xbf") else content
-    if not data.startswith(b"---"):
-        return content
-    # Find the closing fence starting from line 2.
-    lines = data.split(b"\n")
-    if not lines or lines[0].rstrip(b"\r").strip() != b"---":
-        return content
-    for i in range(1, len(lines)):
-        if lines[i].rstrip(b"\r").strip() == b"---":
-            return b"\n".join(lines[i + 1:])
-    return content
+    return the body only. Otherwise return content unchanged.
+
+    Unlike the signal and pragma readers, an unclosed block is not
+    stripped: the whole file is scanned, so a lost closing fence cannot
+    hide stale counts (#317). A leading BOM does not hide the block (#155);
+    the body is a suffix of ``content``, so line offsets stay correct.
+    """
+    fm = split_frontmatter(content)
+    return content if fm is None else fm.body
 
 
 def _iter_counts(content: bytes) -> Iterable[Tuple[int, str, int]]:
@@ -191,6 +186,7 @@ class StaleCountsCheck:
                             "skipped by drift-ignore pragma"
                             + (f" (reason: {pragma.reason})" if pragma.reason else "")
                         ),
+                        code="pragma-skipped",
                     )
                 )
                 continue

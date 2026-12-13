@@ -15,6 +15,9 @@ from pathlib import Path
 
 from jinja2 import Environment, FileSystemLoader
 
+from frontmatter_split import split_frontmatter
+from site_anchors import RULE, SKILL, TOOL, anchor_ids
+
 
 class InputError(ValueError):
     """A repo input file could not be read or parsed. The message names the
@@ -52,28 +55,22 @@ def truncate(text: str, limit: int = DESCRIPTION_LIMIT) -> str:
 
 
 def parse_frontmatter(text: str) -> tuple[dict[str, str], str]:
-    """Extract YAML frontmatter and return (metadata_dict, body_after_frontmatter)."""
-    lines = text.splitlines(keepends=True)
-    if not lines or lines[0].strip() != "---":
-        return {}, text
+    """Extract YAML frontmatter and return (metadata_dict, body_after_frontmatter).
 
-    end_idx = None
-    for i, line in enumerate(lines[1:], start=1):
-        if line.strip() == "---":
-            end_idx = i
-            break
-
-    if end_idx is None:
+    Splitting follows ``frontmatter_split.split_frontmatter`` (#317): an
+    unclosed block is not frontmatter, so the whole text is the body.
+    """
+    fm = split_frontmatter(text)
+    if fm is None:
         return {}, text
 
     meta: dict[str, str] = {}
-    for line in lines[1:end_idx]:
+    for line in fm.lines:
         if ":" in line and not line.strip().startswith("-"):
             key, _, val = line.partition(":")
             meta[key.strip().lower()] = val.strip()
 
-    body = "".join(lines[end_idx + 1:])
-    return meta, body
+    return meta, fm.body
 
 
 def _extract_tools_from_frontmatter(lines: list[str]) -> list[str]:
@@ -143,8 +140,8 @@ def parse_skills(repo_root: Path) -> list[dict]:
                     name = re.sub(r"^#+\s*", "", stripped)
                     break
 
-        fm_lines = text.splitlines()
-        tools = _extract_tools_from_frontmatter(fm_lines)
+        fm = split_frontmatter(text)
+        tools = _extract_tools_from_frontmatter(fm.lines if fm else [])
         triggers = _extract_trigger_section(body)
 
         results.append({
@@ -379,6 +376,17 @@ def group_by_category(items: list[dict]) -> dict[str, list[dict]]:
     return dict(sorted(groups.items(), key=lambda kv: (kv[0].casefold(), kv[0])))
 
 
+def assign_anchors(skills: list[dict], rules: list[dict], mcp_tools: list[dict]) -> None:
+    """Give every skill, rule and MCP tool row its stable ``anchor`` id
+    (``skill-<slug>``, ``rule-<slug>``, ``tool-<slug>``) so it can be linked
+    to, for example from a catalog search hit (#323)."""
+    for kind, items in ((SKILL, skills), (RULE, rules), (TOOL, mcp_tools)):
+        items = [item for item in items if isinstance(item, dict)]
+        names = [str(item.get("name", "")) for item in items]
+        for item, anchor in zip(items, anchor_ids(kind, names)):
+            item["anchor"] = anchor
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
@@ -415,6 +423,7 @@ def main():
 
     skills = parse_skills(repo_root)
     rules = parse_rules(repo_root)
+    assign_anchors(skills, rules, mcp_tools)
     mcp_grouped = group_by_category(mcp_tools)
     changelog = parse_changelog(repo_root)
 

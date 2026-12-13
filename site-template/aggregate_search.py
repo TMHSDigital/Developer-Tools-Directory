@@ -12,9 +12,6 @@ import functools
 import json
 import os
 import re
-import shutil
-import stat
-import subprocess
 import sys
 import tempfile
 from pathlib import Path
@@ -25,6 +22,7 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 from scripts import sync_from_registry as sync  # noqa: E402  (one search-index builder, #170)
+from scripts.fleet_repo import rmtree, shallow_clone  # noqa: E402  (shared clone helpers, #316)
 
 # Fallback extraction for repos that ship no mcp-tools.json manifest: read
 # tool names straight from the server source. Python FastMCP servers use
@@ -130,6 +128,8 @@ def build_index(
             entry["mcpTools"] = [t["name"] for t in mcp_tools]
         else:
             entry["mcpTools"] = scan_source_tool_names(repo_root)
+        if "anchors" in entry:
+            sync.set_site_anchors(entry)  # ids follow the fresh names (#323)
 
     return index
 
@@ -244,52 +244,6 @@ def main():
         sys.exit(_run(args, stack))
 
 
-CLONE_TIMEOUT_SECONDS = 300
-
-
-def _remove_readonly(func, path, _exc) -> None:
-    """rmtree error hook: git pack files are read-only on Windows, so clear
-    the bit and retry once (same approach as drift_check.snapshot)."""
-    try:
-        os.chmod(path, stat.S_IWRITE)
-        func(path)
-    except OSError:
-        pass
-
-
-def _rmtree(path: Path) -> None:
-    if sys.version_info >= (3, 12):
-        shutil.rmtree(path, onexc=_remove_readonly)
-    else:  # pragma: no cover - older interpreters
-        shutil.rmtree(path, onerror=_remove_readonly)
-
-
-def _shallow_clone(repo: str, dest: Path) -> bool:
-    """Clone ``owner/name`` at depth 1. Returns False (with a warning) on
-    failure, including a timeout or a missing git, so one unreachable repo
-    does not abort the whole index."""
-    try:
-        result = subprocess.run(
-            ["git", "clone", "--quiet", "--depth", "1", f"https://github.com/{repo}.git", str(dest)],
-            capture_output=True,
-            text=True,
-            # Only stderr is read; decode it as UTF-8, not the Windows code page (#308).
-            encoding="utf-8",
-            errors="replace",
-            timeout=CLONE_TIMEOUT_SECONDS,
-        )
-    except subprocess.TimeoutExpired:
-        print(f"warning: clone timed out after {CLONE_TIMEOUT_SECONDS}s for {repo}", file=sys.stderr)
-        return False
-    except OSError as exc:
-        print(f"warning: clone could not start for {repo}: {exc}", file=sys.stderr)
-        return False
-    if result.returncode != 0:
-        print(f"warning: clone failed for {repo}: {result.stderr.strip()}", file=sys.stderr)
-        return False
-    return True
-
-
 def _run(args: argparse.Namespace, stack: contextlib.ExitStack) -> int:
 
     repo_dirs: dict[str, Path] = {}
@@ -318,13 +272,13 @@ def _run(args: argparse.Namespace, stack: contextlib.ExitStack) -> int:
     not_checked_out: list[str] = []
     if args.clone:
         tmp_root = Path(tempfile.mkdtemp(prefix="dtd-search-"))
-        stack.callback(_rmtree, tmp_root)
+        stack.callback(rmtree, tmp_root)
         for tool in load_json(args.registry):
             slug = tool["slug"]
             if slug in repo_dirs:
                 continue
             dest = tmp_root / slug
-            if _shallow_clone(tool["repo"], dest):
+            if shallow_clone(tool["repo"], dest):
                 repo_dirs[slug] = dest
             else:
                 not_checked_out.append(tool["repo"])

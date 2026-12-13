@@ -5,6 +5,8 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+    # edited: re-check when the PR title changes (version-bump-check).
+    types: [opened, synchronize, reopened, edited]
   workflow_dispatch: {}
 
 permissions:
@@ -13,6 +15,7 @@ permissions:
 jobs:
   build-and-test:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     strategy:
       matrix:
         node-version: [22, 24]
@@ -31,3 +34,6 @@ jobs:
       - run: npm run build
       - run: npm test
 {% endraw %}
+{% with manifest='package.json' %}
+{% include '_version-bump-check.yml.j2' %}
+{% endwith %}

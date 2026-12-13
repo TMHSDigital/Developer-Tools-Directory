@@ -23,7 +23,9 @@ async function visibleCards(page) {
     cards.filter((c) => !c.classList.contains("hidden-card")).map((c) => ({
       slug: c.dataset.slug,
       type: c.dataset.type,
+      category: c.dataset.category,
       hint: (c.querySelector(".match-hint") || {}).textContent || "",
+      hintHref: (c.querySelector(".match-hint a") || { getAttribute: () => "" }).getAttribute("href") || "",
     })),
   );
 }
@@ -46,12 +48,45 @@ async function visibleCards(page) {
   check(cards.length === 1 && cards[0].slug === "unity-developer-tools", "'unity shader' shows only Unity");
   check(/Shader Development/.test(cards[0] ? cards[0].hint : ""), "hint names the Shader Development skill");
 
+  // #323: a hit on a fleet site (pagesType static) links to the row's anchor;
+  // Unity's site is mkdocs, so its hint stays plain text.
+  check(cards[0] && cards[0].hintHref === "", "a non-fleet site's hint is not a link");
+  await page.goto(`${PAGE}?q=container%20logs`);
+  cards = await visibleCards(page);
+  const homepages = Object.fromEntries(registry.map((t) => [t.slug, t.homepage || ""]));
+  const linked = cards.filter((c) => c.hintHref);
+  check(linked.length > 0, "'container logs' gives a hint that links to a fleet site row");
+  check(
+    linked.every((c) => homepages[c.slug] && c.hintHref.startsWith(homepages[c.slug] + "#") && /#(skill|rule|tool)-[a-z0-9_-]+$/.test(c.hintHref)),
+    "hint links are <homepage>#<kind>-<slug>",
+  );
+
+  // #335: the query is split like the index, so other identifier styles match.
+  for (const q of ["container-logs", "container_logs", "lookup-native"]) {
+    await page.goto(`${PAGE}?q=${encodeURIComponent(q)}`);
+    check((await visibleCards(page)).length > 0, `'${q}' finds a tool`);
+  }
+
   await page.goto(PAGE);
-  await page.click('.filter-btn[data-filter="mcp-server"]');
+  await page.selectOption("#typeFilter", "mcp-server");
   cards = await visibleCards(page);
   const mcpCount = shown.filter((t) => t.type === "mcp-server").length;
-  check(cards.length === mcpCount && cards.every((c) => c.type === "mcp-server"), "MCP Server chip shows only mcp-servers");
-  check(new URL(page.url()).search === "?cat=mcp-server", "chip writes ?cat=mcp-server");
+  check(cards.length === mcpCount && cards.every((c) => c.type === "mcp-server"), "MCP Servers type shows only mcp-servers");
+  check(new URL(page.url()).search === "?type=mcp-server", "type select writes ?type=mcp-server");
+
+  // #319: type and category combine.
+  await page.click('.filter-btn[data-filter="game-dev"]');
+  cards = await visibleCards(page);
+  const gameMcp = shown.filter((t) => t.type === "mcp-server" && (t.category || "developer-tooling") === "game-dev").length;
+  check(cards.length === gameMcp && cards.every((c) => c.type === "mcp-server" && c.category === "game-dev"), "type and category combine");
+  check(new URL(page.url()).search === "?type=mcp-server&cat=game-dev", "both filters are in the URL");
+
+  // Links from before #319 carried the type in ?cat=.
+  await page.goto(`${PAGE}?cat=cursor-plugin`);
+  cards = await visibleCards(page);
+  const pluginCount = shown.filter((t) => t.type === "cursor-plugin").length;
+  check(cards.length === pluginCount && cards.every((c) => c.type === "cursor-plugin"), "old ?cat=cursor-plugin link still filters by type");
+  check(new URL(page.url()).search === "?type=cursor-plugin", "old link is rewritten to ?type=");
 
   await page.goto(`${PAGE}?q=zzzz-no-such-tool`);
   check((await visibleCards(page)).length === 0, "nonsense query shows no cards");

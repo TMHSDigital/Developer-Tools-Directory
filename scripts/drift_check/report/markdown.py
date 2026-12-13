@@ -61,7 +61,7 @@ def render(
         lines.append("| ---- | ----- | -------- | ------- |")
         for f in repo_findings:
             file_label = str(f.file).replace("\\", "/") if f.file else "-"
-            msg = f.message.replace("|", "\\|")
+            msg = table_cell(f.message)
             lines.append(f"| {file_label} | {f.check} | {f.severity} | {msg} |")
         lines.append("")
 
@@ -73,3 +73,10 @@ def render(
         f"{total_info} infos across {len(snapshots)} repos."
     )
     return "\n".join(lines) + "\n"
+
+
+def table_cell(text: str) -> str:
+    """One markdown table cell: collapse every run of whitespace, newlines
+    included, to a single space so a multi-line message (a failed clone's
+    git stderr) stays in its row (#334), then escape ``|``."""
+    return " ".join(text.split()).replace("|", "\\|")

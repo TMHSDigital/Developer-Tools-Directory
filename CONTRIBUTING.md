@@ -195,6 +195,14 @@ python scripts/drift_check/cli.py --local /path/to/tool-repo --workflow-content 
 
 It needs Jinja2 (`pip install -r requirements.txt`) to render the scaffold.
 
+To roll the scaffold's workflows out to a local clone, add `--fix-workflows`. It writes the scaffold render of each missing required workflow, and rewrites each workflow the workflow-content check reports as different, carrying over the repo's own `uses: actions/*@vN` pins, meta composite action `@vX.Y` pins and `meta-repo-ref` / `ref` values. It prints one line per file (to stderr) and never commits: review the diff, restore any deliberate local edit (a rewrite drops the repo's own comments and changes), and commit yourself. It works on `--local` clones only and refuses `--remote` and `--all`; the composite action never passes it.
+
+```bash
+python scripts/drift_check/cli.py --local /path/to/tool-repo --fix-workflows --workflow-content --verbose
+```
+
+A repo with `workflow-content` in its `skip_checks` is left untouched, and one with `required-workflows` there gets no missing workflows written. To keep one workflow out of both the check and the rewrite, add a full-line `# drift-ignore: workflow-content` comment to it (an optional `reason="..."` is shown in the report).
+
 To find scaffold TODO placeholders a repo still ships (`description: TODO - describe this skill` and the like), add the opt-in placeholders check. It matches only the exact text the scaffold writes, so your own TODO notes are not flagged. A placeholder `description` is a warning, because agents read it to decide when to load a skill or rule; placeholder body text is `info`:
 
 ```bash
@@ -425,9 +433,7 @@ This grant exists because CC-BY-NC-ND-4.0's "NoDerivatives" clause would otherwi
 
 ### Enforcement
 
-The preferred enforcement is the built-in [GitHub DCO App](https://github.com/apps/dco). Maintainers enable it from repo settings; no workflow is required. PRs with unsigned commits are blocked by the App's status check.
-
-If the App is unavailable, a pinned fallback workflow can be added. Contributors do not need to do anything different - just sign off.
+Sign-off is not enforced by a status check: no DCO App is installed on this repository and the `main` ruleset requires no sign-off check. The maintainer checks every commit's `Signed-off-by:` trailer at review and asks for a fixed sign-off (`git commit --amend -s` or `git rebase --signoff`) before merging. If an automated check is added later, contributors do not need to do anything different - just sign off.
 
 ## Code of Conduct
 

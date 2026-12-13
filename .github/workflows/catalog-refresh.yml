@@ -120,6 +120,6 @@ jobs:
             echo "## GitHub About drift"
             echo
             echo '```'
-            python scripts/check_fleet_about.py || echo "check_fleet_about.py exited with $?"
+            python scripts/check_fleet_about.py --commands 2>&1 || echo "check_fleet_about.py exited with $?"
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"

@@ -148,6 +148,9 @@
     .data-table .name-cell { color: var(--text); font-weight: 500; white-space: nowrap; }
     .data-table .scope-cell { font-family: var(--font-mono); font-size: 0.8125rem; color: var(--accent-light); }
     tr.hidden-row { display: none; }
+    /* Linkable rows (#323): skill-, rule- and tool- ids, opened on load. */
+    details.skill-row[id], tr[id] { scroll-margin-top: 5rem; }
+    details.skill-row:target > summary, tr:target > td { background: var(--bg3); box-shadow: inset 3px 0 0 var(--accent-light); }
 
     /* INSTALL */
     .install-steps { list-style: none; counter-reset: step; }
@@ -385,7 +388,7 @@
       <summary class="sr-only">Skills list</summary>
       <div class="cat-body">
         {% for skill in skills %}
-        <details class="skill-row">
+        <details class="skill-row"{% if skill.anchor %} id="{{ skill.anchor }}"{% endif %}>
           <summary>
             <span class="skill-name">{{ skill.name }}</span>
             <span class="skill-desc">{{ skill.description }}</span>
@@ -429,7 +432,7 @@
           <thead><tr><th>Name</th><th>Scope</th><th>Description</th></tr></thead>
           <tbody>
             {% for rule in rules %}
-            <tr>
+            <tr{% if rule.anchor %} id="{{ rule.anchor }}"{% endif %}>
               <td class="name-cell">{{ rule.name }}</td>
               <td class="scope-cell">{{ rule.scope }}</td>
               <td>{{ rule.description }}</td>
@@ -469,7 +472,7 @@
             <thead><tr><th>Name</th><th>Description</th></tr></thead>
             <tbody>
               {% for tool in tools %}
-              <tr data-tool>
+              <tr data-tool{% if tool.anchor %} id="{{ tool.anchor }}"{% endif %}>
                 <td class="name-cell">{{ tool.name }}</td>
                 <td>{{ tool.description }}</td>
               </tr>
@@ -484,7 +487,7 @@
         <thead><tr><th>Name</th><th>Description</th></tr></thead>
         <tbody>
           {% for tool in mcp_tools %}
-          <tr data-tool>
+          <tr data-tool{% if tool.anchor %} id="{{ tool.anchor }}"{% endif %}>
             <td class="name-cell">{{ tool.name }}</td>
             <td>{{ tool.description }}</td>
           </tr>
@@ -750,6 +753,11 @@
         }
       }
       input.addEventListener('input', filter);
+      /* ?q= pre-fills the filter, so a filtered view can be linked (#323). */
+      try {
+        var q0 = new URLSearchParams(window.location.search).get('q');
+        if (q0) { input.value = q0; filter(); }
+      } catch (e) {}
       document.addEventListener('keydown', function (e) {
         if (e.key === '/' && !e.ctrlKey && !e.metaKey && document.activeElement.tagName !== 'INPUT' && document.activeElement.tagName !== 'TEXTAREA') {
           e.preventDefault();
@@ -801,6 +809,34 @@
           }
         });
       });
+    })();
+
+    /* Row anchors (#323): #skill-<slug>, #rule-<slug> and #tool-<slug> open
+       every <details> around the row (and a skill row itself), then scroll
+       to it. Rows inside a closed <details> are not rendered, so the
+       browser cannot scroll to them on its own. */
+    (function () {
+      function openAnchor() {
+        var id = '';
+        try { id = decodeURIComponent(window.location.hash.slice(1)); } catch (e) { return; }
+        if (!/^(skill|rule|tool)-/.test(id)) return;
+        var el = document.getElementById(id);
+        if (!el) return;
+        if (el.classList.contains('hidden-row')) {
+          var input = document.getElementById('toolSearch');
+          if (input) { input.value = ''; input.dispatchEvent(new Event('input')); }
+        }
+        if (el.tagName === 'DETAILS') el.open = true;
+        for (var p = el.parentElement; p; p = p.parentElement) {
+          if (p.tagName === 'DETAILS') { p.open = true; p.style.display = ''; }
+        }
+        function go() { el.scrollIntoView({ block: 'center' }); }
+        requestAnimationFrame(go);
+        /* Again once the expand animation (260ms) has settled. */
+        setTimeout(go, 300);
+      }
+      window.addEventListener('hashchange', openAnchor);
+      openAnchor();
     })();
 
     /* Scroll spy */
