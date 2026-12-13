@@ -5,18 +5,16 @@ from __future__ import annotations
 
 import shutil
 import subprocess
-import sys
 from pathlib import Path
 
 import pytest
 
-from tests.conftest import REPO_ROOT, git, git_env
+from tests.conftest import git, git_env
 
 yaml = pytest.importorskip("yaml")
 pytest.importorskip("jinja2")
 
-sys.path.insert(0, str(REPO_ROOT / "scaffold"))
-import generator  # noqa: E402
+from scaffold import generator  # noqa: E402
 
 STEP = "Fail if a feat or fix landed under the released version"
 VARIANTS = {

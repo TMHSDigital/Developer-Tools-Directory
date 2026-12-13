@@ -114,7 +114,7 @@ def test_write_registers_and_syncs(tmp_path):
 # produce the same fields, in the same order, with the same defaults.
 @pytest.mark.parametrize("kind,deployed", [("cursor-plugin", False), ("mcp-server", False), ("mcp-server", True)])
 def test_scaffold_and_register_builders_agree(tmp_path, kind, deployed):
-    import generator
+    from scaffold import generator
 
     if kind == "cursor-plugin":
         root = _plugin(tmp_path / "r")
@@ -134,7 +134,7 @@ def test_scaffold_and_register_builders_agree(tmp_path, kind, deployed):
 
 
 def test_make_entry_defaults():
-    import generator
+    from scaffold import generator
 
     common = dict(repo="O/x", slug="x", description="d", homepage="", skills=0, rules=0,
                   mcp_tools=0, topics=[], status="experimental", license_id="MIT")

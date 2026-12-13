@@ -6,6 +6,7 @@ import shlex
 import subprocess
 
 from scripts import check_fleet_about as cfa
+from scripts import fleet_repo
 
 ENTRY = {
     "repo": "TMHSDigital/Sample",
@@ -62,7 +63,7 @@ def test_unreadable_repo_and_archived_skip():
 def _gh_fails(monkeypatch, stderr="HTTP 401: Bad credentials (https://api.github.com/graphql)\n"):
     def run(cmd, *args, **kwargs):
         return subprocess.CompletedProcess(cmd, 1, stdout="", stderr=stderr + "second line\n")
-    monkeypatch.setattr(cfa.subprocess, "run", run)
+    monkeypatch.setattr(fleet_repo.subprocess, "run", run)
 
 
 def _registry(tmp_path, entries):

@@ -21,14 +21,15 @@ import argparse
 import json
 import re
 import shlex
-import subprocess
 import sys
 from pathlib import Path
 from typing import Any, Callable
 
 try:
+    from scripts.fleet_repo import GhRepoViewError, gh_repo_about
     from scripts.validate_registry import COUNTED_STATUSES
 except ImportError:  # run as python scripts/check_fleet_about.py
+    from fleet_repo import GhRepoViewError, gh_repo_about  # type: ignore
     from validate_registry import COUNTED_STATUSES  # type: ignore
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -38,11 +39,6 @@ Fetcher = Callable[[str], "dict[str, Any] | None"]
 UNREADABLE = "could not read repository"
 
 
-def _first_line(text: str) -> str:
-    lines = (text or "").strip().splitlines()
-    return lines[0].strip() if lines else ""
-
-
 def fetch_repo(repo: str) -> "dict[str, Any] | None":
     """Live About fields for ``repo``, or ``{"error": cause}`` when they
     cannot be read. A timeout or a missing ``gh`` counts as unreadable for
@@ -50,22 +46,10 @@ def fetch_repo(repo: str) -> "dict[str, Any] | None":
     stderr line) is kept so an expired token or a rate limit is not mistaken
     for drift (#328)."""
     try:
-        result = subprocess.run(
-            ["gh", "repo", "view", repo, "--json", "description,homepageUrl,repositoryTopics"],
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-            timeout=60,
-        )
-    except (subprocess.TimeoutExpired, OSError) as exc:
+        data = gh_repo_about(repo, "description,homepageUrl,repositoryTopics")
+    except GhRepoViewError as exc:
         print(f"warning: gh repo view failed for {repo}: {exc}", file=sys.stderr)
         return {"error": str(exc)}
-    if result.returncode != 0:
-        cause = _first_line(result.stderr) or f"gh exited {result.returncode}"
-        print(f"warning: gh repo view failed for {repo}: {cause}", file=sys.stderr)
-        return {"error": cause}
-    data = json.loads(result.stdout or "{}")
     return {
         "description": (data.get("description") or "").strip(),
         "homepage": (data.get("homepageUrl") or "").strip(),

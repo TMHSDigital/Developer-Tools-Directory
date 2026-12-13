@@ -348,15 +348,14 @@ def _render_repo(output_dir: Path, ctx: dict, *, verbose: bool) -> None:
 def _resolve_repo_type(output_dir: Path, intended: str) -> str:
     """Resolve the repo type from the generated tree using the SAME positive
     marker detector the drift checker uses, so the registry entry's type
-    matches what CI will see. Falls back to ``intended`` if the detector
-    cannot be imported (e.g. delegated generator without scripts/ on path)."""
-    try:
-        if str(META_ROOT) not in sys.path:
-            sys.path.insert(0, str(META_ROOT))
-        from scripts.drift_check.snapshot import _detect_repo_type  # type: ignore
-    except Exception:
-        return intended
-    detected = _detect_repo_type(output_dir)
+    matches what CI will see. The detector is pure stdlib and ships in this
+    repo, so a failed import is a real error, not a reason to skip the
+    born-unknown guard (#316)."""
+    if str(META_ROOT) not in sys.path:
+        sys.path.insert(0, str(META_ROOT))
+    from scripts.fleet_repo import detect_repo_type  # type: ignore
+
+    detected = detect_repo_type(output_dir)
     if detected == "unknown":
         raise ScaffoldError(
             f"generated repo at {output_dir} classifies as 'unknown'; the "

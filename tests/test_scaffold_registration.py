@@ -3,7 +3,6 @@ before writing, any entry the registry validator would reject."""
 from __future__ import annotations
 
 import json
-import sys
 from itertools import product
 from pathlib import Path
 
@@ -12,8 +11,7 @@ import pytest
 from scripts.validate_registry import validate
 from tests.conftest import REPO_ROOT
 
-sys.path.insert(0, str(REPO_ROOT / "scaffold"))
-import generator  # noqa: E402
+from scaffold import generator  # noqa: E402
 
 
 def _entry(**kw):

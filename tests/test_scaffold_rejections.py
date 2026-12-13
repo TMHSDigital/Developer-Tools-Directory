@@ -3,15 +3,13 @@ a render the drift checker would classify as 'unknown'."""
 from __future__ import annotations
 
 import shutil
-import sys
 
 import pytest
 
 from tests.conftest import REPO_ROOT
 
 pytest.importorskip("jinja2")
-sys.path.insert(0, str(REPO_ROOT / "scaffold"))
-import generator  # noqa: E402
+from scaffold import generator  # noqa: E402
 
 
 def _catalog(tmp_path):
