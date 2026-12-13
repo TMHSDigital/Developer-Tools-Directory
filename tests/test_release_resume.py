@@ -5,14 +5,13 @@ job's "Create annotated tag" step under bash, with ``gh`` replaced by a shell
 function so no network is touched."""
 from __future__ import annotations
 
-import os
 import shutil
 import subprocess
 from pathlib import Path
 
 import pytest
 
-from tests.conftest import REPO_ROOT
+from tests.conftest import REPO_ROOT, git, git_env
 
 yaml = pytest.importorskip("yaml")
 
@@ -41,10 +40,7 @@ def _bash() -> str:
 
 
 def _git(repo: Path, *args: str) -> str:
-    return subprocess.run(
-        ["git", "-c", "user.name=t", "-c", "user.email=t@example.invalid", *args],
-        cwd=repo, check=True, capture_output=True, text=True,
-    ).stdout
+    return git(repo, *args)
 
 
 def _repo(tmp_path: Path, tags: list[str]) -> Path:
@@ -60,7 +56,7 @@ def _repo(tmp_path: Path, tags: list[str]) -> Path:
 def _run(repo: Path, tmp_path: Path, script: str, env: dict) -> tuple[int, str, dict]:
     out = tmp_path / "out.txt"
     out.write_text("", encoding="utf-8")
-    full_env = {**os.environ, "GITHUB_OUTPUT": str(out), "GITHUB_REPOSITORY": "o/r", **env}
+    full_env = git_env(GITHUB_OUTPUT=str(out), GITHUB_REPOSITORY="o/r", **env)
     proc = subprocess.run([_bash(), "-c", script], cwd=repo, env=full_env, capture_output=True, text=True)
     outputs = dict(
         line.split("=", 1) for line in out.read_text(encoding="utf-8").splitlines() if "=" in line
