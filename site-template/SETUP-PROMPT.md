@@ -38,18 +38,21 @@ Do NOT modify existing skills/, rules/, or .cursor-plugin/plugin.json content.
 
 The `site.json` file in each tool repo root controls branding, content, and layout.
 
+`title`, `displayName`, `description` and `logo` apply only when the repo has no `.cursor-plugin/plugin.json` (MCP server repos). When `plugin.json` exists, the site takes its name, description and logo from `plugin.json` and ignores these four `site.json` keys.
+
 | Field | Type | Required | Default | Description |
 |-------|------|----------|---------|-------------|
-| `title` | string | no | from the manifest (`plugin.json` `displayName`, or the humanized `package.json` name) | Site title and hero heading |
-| `displayName` | string | no | - | Alternative to `title` |
-| `description` | string | no | the manifest's description | Hero description and meta description |
-| `logo` | string | no | - | Path to the hero logo (relative to docs/) |
+| `title` | string | no | humanized `package.json` name | Site title and hero heading. Ignored when `plugin.json` exists (its `displayName` is used) |
+| `displayName` | string | no | - | Alternative to `title`. Ignored when `plugin.json` exists |
+| `description` | string | no | `package.json` description | Hero description and meta description. Ignored when `plugin.json` exists (its `description` is used) |
+| `logo` | string | no | - | Path to the hero logo (relative to docs/). Ignored when `plugin.json` exists (its `logo` is used) |
 | `accent` | string | no | `#7c3aed` | Primary accent color (hex) |
 | `accentLight` | string | no | `#a78bfa` | Lighter accent variant for dark backgrounds |
 | `heroGradientFrom` | string | no | `#0d1117` | Hero section gradient start color |
 | `heroGradientTo` | string | no | `#161b22` | Hero section gradient end color |
 | `favicon` | string | no | - | Path to favicon (relative to docs/) |
-| `ogImage` | string | no | - | Path to OG image for social previews |
+| `ogImage` | string | no | the Developer Tools Directory logo (`https://tmhsdigital.github.io/Developer-Tools-Directory/assets/logo.png`) | URL of the OG image for social previews; set it to show your own image |
+| `canonical` | string | no | - | Canonical URL of the site; emitted as `<link rel="canonical">` and `og:url` |
 | `installSteps` | string[] | no | - | Ordered list of install instructions (HTML allowed) |
 | `links.github` | string | no | from plugin.json | GitHub repo URL |
 | `links.npm` | string | no | - | npm package page URL |
@@ -230,11 +233,17 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - uses: actions/checkout@v7
+      - name: Checkout site template
+        uses: actions/checkout@v7
         with:
           repository: TMHSDigital/Developer-Tools-Directory
-          path: _template
+          # Pinned to the meta minor tag, not main, so a meta commit cannot
+          # change every fleet site deploy. Use the current v<MAJOR>.<MINOR>
+          # tag of Developer-Tools-Directory (the scaffold stamps it for you).
+          ref: v1.20
           sparse-checkout: site-template
+          path: _template
+          persist-credentials: false
 
       - uses: actions/setup-python@v7
         with:

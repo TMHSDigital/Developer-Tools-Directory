@@ -175,7 +175,7 @@ The PR must pass the 8 required checks (names as shown on the PR):
 | `CodeQL` | Python security scan |
 | `Run drift_check tests` | `ruff check` and the test suite on Python 3.11 to 3.13 |
 
-DCO sign-off is checked separately. Fix any failures and push the fix commit signed off. No approving review is required (solo-maintainer repo); once every check is green, a maintainer merges with squash. Merging a `VERSION` bump cuts a meta-repo release.
+No status check enforces DCO sign-off; the maintainer checks the `Signed-off-by:` trailers at review, so sign off every commit (`git commit -s`). Fix any failures and push the fix commit signed off. No approving review is required (solo-maintainer repo); once every check is green, a maintainer merges with squash. Merging a `VERSION` bump cuts a meta-repo release.
 
 ## Step 9: Update the GitHub About section
 

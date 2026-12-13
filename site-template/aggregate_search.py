@@ -230,7 +230,8 @@ def main():
         action="store_true",
         help=(
             "exit 1 when a scanned repo's skill/rule/MCP-tool count differs from "
-            "registry.json (only repos with a real checkout are compared)"
+            "registry.json (only repos with a real checkout are compared); exit 2 "
+            "when --clone could not check out a registry repo"
         ),
     )
     parser.add_argument(
@@ -272,6 +273,9 @@ def _shallow_clone(repo: str, dest: Path) -> bool:
             ["git", "clone", "--quiet", "--depth", "1", f"https://github.com/{repo}.git", str(dest)],
             capture_output=True,
             text=True,
+            # Only stderr is read; decode it as UTF-8, not the Windows code page (#308).
+            encoding="utf-8",
+            errors="replace",
             timeout=CLONE_TIMEOUT_SECONDS,
         )
     except subprocess.TimeoutExpired:
@@ -309,6 +313,9 @@ def _run(args: argparse.Namespace, stack: contextlib.ExitStack) -> int:
                 if slug and slug not in repo_dirs:
                     repo_dirs[slug] = child
 
+    # Registry repos --clone could not check out: their search data and
+    # counts were not refreshed this run (#306).
+    not_checked_out: list[str] = []
     if args.clone:
         tmp_root = Path(tempfile.mkdtemp(prefix="dtd-search-"))
         stack.callback(_rmtree, tmp_root)
@@ -319,6 +326,9 @@ def _run(args: argparse.Namespace, stack: contextlib.ExitStack) -> int:
             dest = tmp_root / slug
             if _shallow_clone(tool["repo"], dest):
                 repo_dirs[slug] = dest
+            else:
+                not_checked_out.append(tool["repo"])
+        _report_not_checked_out(not_checked_out)
 
     existing: dict[str, dict] = {}
     if args.out.is_file():
@@ -363,9 +373,32 @@ def _run(args: argparse.Namespace, stack: contextlib.ExitStack) -> int:
             print(f"::error::{line}", file=sys.stderr)
         if no_manifest:
             print("mcpTools not checked (no mcp-tools.json): " + ", ".join(no_manifest))
-        print(f"Count check: {len(scanned)} repo(s) compared, {len(problems)} mismatch(es)")
+        total = len(load_json(args.registry))
+        print(f"Count check: compared {len(scanned)} of {total} repo(s), {len(problems)} mismatch(es)")
+        if not_checked_out:
+            # A clone failure must not pass as a clean check (#306).
+            print(
+                f"::error::count check incomplete: {len(not_checked_out)} repo(s) could not be "
+                "checked out: " + ", ".join(not_checked_out),
+                file=sys.stderr,
+            )
+            return 2
         return 1 if problems else 0
     return 0
+
+
+def _report_not_checked_out(repos: list[str]) -> None:
+    """One ``::warning::`` per repo that could not be cloned, plus a list in
+    the Actions run summary when there is one."""
+    for repo in repos:
+        print(f"::warning::could not check out {repo}; its search data and counts were not refreshed", file=sys.stderr)
+    summary = os.environ.get("GITHUB_STEP_SUMMARY")
+    if not (repos and summary):
+        return
+    lines = ["### Repos not refreshed", "", "These repos could not be cloned; their data is from the previous run:", ""]
+    lines += [f"- `{repo}`" for repo in repos]
+    with open(summary, "a", encoding="utf-8") as f:
+        f.write("\n".join(lines) + "\n\n")
 
 
 if __name__ == "__main__":
