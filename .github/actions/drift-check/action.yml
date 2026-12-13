@@ -140,7 +140,6 @@ runs:
       working-directory: .drift-checker
       run: |
         echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
-        echo "version=$(cat VERSION)" >> "$GITHUB_OUTPUT"
 
     - name: Run drift checker
       id: run
