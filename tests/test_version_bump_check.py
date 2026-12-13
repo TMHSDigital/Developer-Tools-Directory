@@ -28,8 +28,8 @@ def _git(repo, *args):
 
 def _run(tmp_path, messages, *, bump_version=False, title="chore: x"):
     bash = shutil.which("bash")
-    if not bash:
-        pytest.skip("bash needed")
+    if not bash or not shutil.which("python3"):
+        pytest.skip("bash and python3 needed")
     repo = tmp_path / "repo"
     repo.mkdir(parents=True)
     _git(repo, "init", "-q")
@@ -48,14 +48,15 @@ def _run(tmp_path, messages, *, bump_version=False, title="chore: x"):
         (repo / "VERSION").write_text("1.1.0\n", encoding="utf-8")
         _git(repo, "commit", "-q", "-am", "chore: bump")
     head = _git(repo, "rev-parse", "HEAD")
-    env = {**os.environ, "BASE_SHA": base, "HEAD_SHA": head, "PR_TITLE": title}
+    env = {**os.environ, "BASE_SHA": base, "HEAD_SHA": head, "PR_TITLE": title,
+           "GITHUB_WORKSPACE": str(REPO_ROOT)}
     return subprocess.run([bash, "-c", _script()], cwd=repo, env=env, capture_output=True, text=True)
 
 
 def test_skip_version_after_a_body_paragraph_is_honoured(tmp_path):
     proc = _run(tmp_path, [["feat: x", "Workflow only change.", "[skip version]"]])
     assert proc.returncode == 0, proc.stdout + proc.stderr
-    assert "opted out" in proc.stdout
+    assert "opted out" in proc.stdout + proc.stderr
 
 
 def test_skip_version_next_to_signoff_is_honoured(tmp_path):
@@ -77,7 +78,8 @@ def test_feat_with_version_bump_passes(tmp_path):
 def test_every_commit_is_parsed_not_only_the_first(tmp_path):
     proc = _run(tmp_path, [["docs: a", "body"], ["fix: second commit", "body"]])
     assert proc.returncode == 1
-    assert "need  |" in proc.stdout and "fix: second commit" in proc.stdout
+    log = proc.stdout + proc.stderr
+    assert "need  |" in log and "fix: second commit" in log
 
 
 def test_pr_title_skip_and_need(tmp_path):
@@ -89,8 +91,8 @@ def test_version_bump_on_main_after_branch_point_does_not_count(tmp_path):
     """#299: main bumped VERSION after the PR branched. The base tip differs
     from the PR head in VERSION, but the PR itself never touched it."""
     bash = shutil.which("bash")
-    if not bash:
-        pytest.skip("bash needed")
+    if not bash or not shutil.which("python3"):
+        pytest.skip("bash and python3 needed")
     repo = tmp_path / "repo"
     repo.mkdir()
     _git(repo, "init", "-q", "-b", "main")
@@ -106,7 +108,8 @@ def test_version_bump_on_main_after_branch_point_does_not_count(tmp_path):
     (repo / "VERSION").write_text("1.1.0\n", encoding="utf-8")
     _git(repo, "commit", "-q", "-am", "chore: release 1.1.0")
     base = _git(repo, "rev-parse", "HEAD")
-    env = {**os.environ, "BASE_SHA": base, "HEAD_SHA": head, "PR_TITLE": "feat: no bump of its own"}
+    env = {**os.environ, "BASE_SHA": base, "HEAD_SHA": head, "PR_TITLE": "feat: no bump of its own",
+           "GITHUB_WORKSPACE": str(REPO_ROOT)}
     proc = subprocess.run([bash, "-c", _script()], cwd=repo, env=env, capture_output=True, text=True)
     assert proc.returncode == 1, proc.stdout + proc.stderr
     assert "require a VERSION bump" in proc.stdout + proc.stderr

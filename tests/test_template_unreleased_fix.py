@@ -88,3 +88,38 @@ def test_nothing_unreleased_passes(steps, tmp_path, messages):
     code, log = _run(tmp_path, steps["cursor-plugin"], messages)
     assert code == 0, log
     assert "nothing to release" in log
+
+
+def test_one_release_template_and_one_copy_of_the_rule():
+    """#318: one release template for every repo type, and the unreleased
+    feat/fix loop in exactly one scaffold template file."""
+    templates = generator.TEMPLATES_DIR
+    assert not (templates / "release.mcp.yml.j2").exists()
+    holders = sorted(
+        p.name for p in templates.rglob("*.j2")
+        if "UNRELEASED+=" in p.read_text(encoding="utf-8")
+    )
+    assert holders == ["_unreleased-check.yml.j2"], holders
+
+
+@pytest.mark.parametrize("name, kw, manifest, publishes", [
+    ("cursor-plugin", {"repo_type": "cursor-plugin"}, "plugin.json", False),
+    ("cursor-plugin-mcp", {"repo_type": "cursor-plugin", "mcp_server": True}, "plugin.json", False),
+    ("mcp-server", {"repo_type": "mcp-server"}, "package.json", True),
+    ("deployed-service", {"repo_type": "mcp-server", "deployed_service": True}, "package.json", False),
+])
+def test_release_variant_branches_only_on_manifest_and_publish(tmp_path, name, kw, manifest, publishes):
+    root = Path(generator.generate_repo(
+        name="Variant Probe", description="release variant test", output=str(tmp_path),
+        register=False, verbose=False, **kw,
+    ))
+    text = (root / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
+    job = next(iter(yaml.safe_load(text)["jobs"].values()))
+    assert job["timeout-minutes"] == 5
+    names = [s.get("name") for s in job["steps"]]
+    assert f"Read version from {manifest}" in names
+    assert "Resume a release whose tag exists without a GitHub Release" in names
+    assert ("gh workflow run publish.yml" in text) is publishes
+    assert text.count("gh workflow run publish.yml") == (2 if publishes else 0)
+    for step in job["steps"]:
+        assert "${{" not in step.get("run", ""), (name, step.get("name"))

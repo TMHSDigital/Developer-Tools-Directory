@@ -37,7 +37,7 @@ def _compare(tmp_path: Path, tags: list[str], version: str) -> tuple[int, dict, 
     (repo / "VERSION").write_text(version + "\n", encoding="utf-8")
     out = tmp_path / "out.txt"
     out.write_text("", encoding="utf-8")
-    env = git_env(GITHUB_OUTPUT=str(out))
+    env = git_env(GITHUB_OUTPUT=str(out), GITHUB_WORKSPACE=str(REPO_ROOT))
     script = _step("check-version", "Read VERSION and compare with latest tag")["run"]
     proc = subprocess.run([bash, "-c", script], cwd=repo, env=env, capture_output=True, text=True)
     outputs = dict(line.split("=", 1) for line in out.read_text(encoding="utf-8").splitlines() if "=" in line)

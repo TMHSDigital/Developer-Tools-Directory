@@ -1,3 +1,9 @@
+{# One release workflow for every scaffolded repo type (#318). It branches
+   only on where the version lives (plugin.json or package.json) and, for
+   npm-published mcp-servers, on dispatching publish.yml for the tag. #}
+{% set is_mcp = type == "mcp-server" %}
+{% set publishes_npm = is_mcp and not deployed_service %}
+{% set manifest = "package.json" if is_mcp else "plugin.json" %}
 {% raw %}name: Release
 
 on:
@@ -7,7 +13,11 @@ on:
 
 permissions:
   contents: write
-
+{% endraw %}
+{% if is_mcp %}
+  actions: write
+{% endif %}
+{% raw %}
 concurrency:
   group: release
   cancel-in-progress: false
@@ -18,25 +28,41 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
+{% endraw %}
+{% if publishes_npm %}
+      # The default GITHUB_TOKEN (contents: write) pushes tags and creates the
+      # release. main is protected and is NEVER written to by CI; bump the
+      # version in your PR. A GITHUB_TOKEN release does not trigger publish.yml,
+      # so this job dispatches it explicitly afterward.
+{% elif is_mcp %}
+      # Deployed services have no npm artifact; tagging is the release.
+      # main is protected and is NEVER written to by CI; bump the version in your PR.
+{% else %}
       # main is protected and is NEVER written to by CI. Bump the version in
       # .cursor-plugin/plugin.json (and the docs that quote it) in your PR;
       # validate.yml checks they agree. On merge this job only tags and
       # creates the GitHub Release for that version.
-      - uses: actions/checkout@v7
+{% endif %}
+{% raw %}      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
-      - name: Read version from plugin.json
+{% endraw %}
+      - name: Read version from {{ manifest }}
         id: ver
         run: |
+{% if is_mcp %}
+          v=$(node -p "require('./package.json').version")
+{% else %}
           v=$(python3 -c "import json; print(json.load(open('.cursor-plugin/plugin.json'))['version'])")
+{% endif %}
           if ! [[ "$v" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-            echo "::error::plugin.json version is not MAJOR.MINOR.PATCH"
+            echo "::error::{{ manifest }} version is not MAJOR.MINOR.PATCH"
             exit 1
           fi
           echo "version=$v" >> "$GITHUB_OUTPUT"
-          echo "plugin.json version: $v"
-
+          echo "{{ manifest }} version: $v"
+{% raw %}
       - name: Check if tag already exists
         id: check
         env:
@@ -48,39 +74,9 @@ jobs:
           else
             echo "skip=false" >> "$GITHUB_OUTPUT"
           fi
-
-      # Two PRs can make the same version bump: the first releases and the
-      # second lands under the existing tag, so its feat/fix would ship in no
-      # release. Fail instead and list the commits. "[skip version]" in a
-      # commit's subject or body opts it out (workflow-only changes).
-      - name: Fail if a feat or fix landed under the released version
-        if: steps.check.outputs.skip == 'true'
-        env:
-          VERSION: ${{ steps.ver.outputs.version }}
-        run: |
-          set -euo pipefail
-          UNRELEASED=""
-          while IFS= read -r -d $'\x1e' record; do
-            record="${record#$'\n'}"
-            [ -z "$record" ] && continue
-            SHA="${record%%$'\x1f'*}"
-            rest="${record#*$'\x1f'}"
-            SUBJECT="${rest%%$'\x1f'*}"
-            BODY="${rest#*$'\x1f'}"
-            if printf '%s\n%s' "$SUBJECT" "$BODY" | grep -qF '[skip version]'; then
-              continue
-            fi
-            if printf '%s\n' "$SUBJECT" | grep -qiE '^(feat|fix)(\([^)]*\))?!?:'; then
-              UNRELEASED+="  ${SHA:0:7} $SUBJECT"$'\n'
-            fi
-          done < <(git log "v${VERSION}..HEAD" --pretty=format:'%H%x1f%s%x1f%b%x1e')
-          if [ -n "$UNRELEASED" ]; then
-            echo "::error::v${VERSION} is already released, but these feat/fix commits landed after it and are in no release. Bump the version in a follow-up PR to release them:"
-            printf '%s' "$UNRELEASED"
-            exit 1
-          fi
-          echo "No feat/fix commits since v${VERSION}; nothing to release."
-
+{% endraw %}
+{% include "_unreleased-check.yml.j2" %}
+{% raw %}
       # A run that failed after pushing the tag (for example `gh release
       # create` hit an API error) leaves a tag with no GitHub Release, and the
       # tag check above then skips forever. Resume it: point the floating tags
@@ -109,8 +105,14 @@ jobs:
           git push origin "v$major" --force
           git push origin "v$major.$minor" --force
           gh release create "$tag" --title "$tag" --generate-notes --verify-tag
+{% endraw %}
+{% if publishes_npm %}
+          # The publish never ran either; build it from the tag.
+          gh workflow run publish.yml --ref "$tag"
+{% endif %}
 
-      - name: Tag and release
+      - name: {% if publishes_npm %}Tag, release, and trigger publish{% else %}Tag and release{% endif %}
+{% raw %}
         if: steps.check.outputs.skip == 'false'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -129,3 +131,9 @@ jobs:
           git push origin "v$major.$minor" --force
           gh release create "v$v" --title "v$v" --generate-notes
 {% endraw %}
+{% if publishes_npm %}
+          # publish.yml is idempotent (skips an already-published version), so a
+          # duplicate dispatch is harmless. Dispatch it on the tag so it builds
+          # the tagged commit, not whatever main is when it runs.
+          gh workflow run publish.yml --ref "v$v"
+{% endif %}
