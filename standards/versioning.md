@@ -69,7 +69,7 @@ Tracks the release history of the meta-repo itself (registry additions, scaffold
 
 ### `STANDARDS_VERSION` - ecosystem standards surface version
 
-Tracks the version of the standards that tool repos are expected to comply with. Tool repos embed this value in their `<!-- standards-version: X.Y.Z -->` markers in CLAUDE.md, AGENTS.md, and ROADMAP.md. The drift checker compares each tool repo's embedded marker against this file, not against `VERSION`.
+Tracks the version of the standards that tool repos are expected to comply with. Tool repos embed this value as a `<!-- standards-version: X.Y.Z -->` marker in AGENTS.md and CLAUDE.md, and as a `standards-version:` frontmatter key in each `SKILL.md` and `.mdc` rule; those are the files the drift checker reads. The drift checker compares each tool repo's embedded marker against this file, not against `VERSION`.
 
 `STANDARDS_VERSION` moves **only** when the standards surface actually changes in a way that requires tool repos to update:
 

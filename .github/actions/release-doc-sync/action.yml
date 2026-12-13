@@ -45,7 +45,7 @@
 # =============================================================================
 
 name: 'Release doc sync'
-description: 'Align CHANGELOG.md, CLAUDE.md, and ROADMAP.md with the new plugin.json version after an auto-release.'
+description: 'Align CHANGELOG.md, CLAUDE.md, and ROADMAP.md with the new plugin.json version in tool repos that still use the legacy commit-on-release model.'
 author: 'TMHSDigital'
 
 inputs:

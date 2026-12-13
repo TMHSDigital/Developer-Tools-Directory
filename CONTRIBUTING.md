@@ -210,16 +210,9 @@ It is off by default because a freshly scaffolded repo carries these placeholder
 1. Edit the `.j2` file in `scaffold/templates/`
 2. Test locally:
    ```bash
-   python scaffold/create-tool.py \
-     --name "Test Plugin" \
-     --description "Test description" \
-     --mcp-server \
-     --skills 2 \
-     --rules 1 \
-     --no-register \
-     --output /tmp/scaffold-test
+   python scaffold/create-tool.py --name "Test Plugin" --description "Test description" --mcp-server --skills 2 --rules 1 --no-register --output ../scaffold-test
    ```
-   `--no-register` keeps the test repo out of `registry.json`.
+   This one-line form works in bash, PowerShell and cmd, and writes to a scratch directory next to your checkout so nothing lands in the repo. `--no-register` keeps the test repo out of `registry.json`.
 3. Verify the generated files look correct
 4. Commit with `fix:` or `chore:` prefix
 
@@ -270,7 +263,7 @@ To test locally, open `docs/index.html` in a browser. The page embeds all its da
 
 ## How to Update the Site Template
 
-The unified site template (`site-template/`) powers GitHub Pages for all tool repos. Changes to the template affect every site at next deploy.
+The unified site template (`site-template/`) powers GitHub Pages for all tool repos. Tool repos pin the template to a meta-repo `v<MAJOR>.<MINOR>` tag, so a merged change reaches their sites only after a meta-repo release moves that tag and the repo deploys again (repos still on an unpinned `main` checkout pick it up at their next deploy).
 
 ### Files
 
@@ -284,14 +277,14 @@ The unified site template (`site-template/`) powers GitHub Pages for all tool re
 ### Testing locally
 
 ```bash
-python site-template/build_site.py --repo-root /path/to/tool-repo --out /tmp/tool-test
+python site-template/build_site.py --repo-root ../tool-repo --out ../tool-test
 ```
 
 Open the generated `index.html` in a browser to verify. Repeat for at least one other tool repo to confirm the template works across different data shapes.
 
 ### Rebuilding all tool repos after a template change
 
-After modifying `template.html.j2` or `build_site.py`, rebuild every tool repo that uses the site template (every registry entry with `pagesType: static` except the ones that build their own site) locally to check them:
+After modifying `template.html.j2` or `build_site.py`, rebuild every tool repo that uses the site template (every registry entry with `pagesType: static` except the ones that build their own site) locally to check them. This loop needs a POSIX shell (bash, or Git Bash on Windows); it does not run in PowerShell or cmd:
 
 ```bash
 python - <<'PY' | while read -r repo; do
@@ -300,13 +293,11 @@ for t in json.load(open("registry.json")):
     if t.get("pagesType") == "static":
         print(t["repo"].split("/")[1])
 PY
-  [ -d "$TOOLS_ROOT/$repo" ] && python site-template/build_site.py --repo-root "$TOOLS_ROOT/$repo" --out "/tmp/site-check/$repo"
+  [ -d "$TOOLS_ROOT/$repo" ] && python site-template/build_site.py --repo-root "$TOOLS_ROOT/$repo" --out "../site-check/$repo"
 done
 ```
 
-Older tool repos check the template out from `main` at deploy time, so a merged template change reaches their live sites on their next deploy.
-
-Where `$TOOLS_ROOT` is the parent directory containing your checkouts of each tool repo. Then commit the updated `docs/index.html` in each repo.
+Where `$TOOLS_ROOT` is the parent directory containing your checkouts of each tool repo, and `../site-check/` is a scratch output directory next to your checkout. Do not commit the rebuilt `docs/index.html` to the tool repos: their `pages.yml` builds the site in CI at deploy time. Repos pinned to a meta-repo tag pick up the change after a release moves that tag; older repos that check the template out from `main` pick it up on their next deploy.
 
 ### Adding a new site.json field
 
@@ -393,7 +384,7 @@ All PRs must pass these 8 required status checks (enforced by the `main protecti
 
 `release.yml`'s `Check VERSION vs latest tag` runs on every push to `main` and will fail the release if `VERSION` is behind the latest tag. It is a post-merge guard, not a PR gate, so it is not in the required-contexts list.
 
-Additional (non-required) checks run on most PRs: dependency review, release-drafter preview, Socket Security. These provide signal but do not gate merges.
+Additional (non-required) checks run on most PRs: dependency review, Socket Security. These provide signal but do not gate merges.
 
 ## Style Guidelines
 
