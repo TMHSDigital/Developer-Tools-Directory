@@ -136,30 +136,46 @@ def _build_issue_body(
     return "\n".join(body)
 
 
+# Accounts that open the report: the GitHub Actions bot (GITHUB_TOKEN) and
+# the repository owner (earlier runs used the owner's token). Extra accounts
+# can be added with $DRIFT_CHECK_STICKY_AUTHORS (comma separated).
+_ACTIONS_LOGINS = frozenset({"app/github-actions", "github-actions[bot]", "github-actions"})
+
+
+def _trusted_authors(repo: str) -> frozenset:
+    owner = repo.split("/", 1)[0]
+    extra = os.environ.get("DRIFT_CHECK_STICKY_AUTHORS", "")
+    names = {owner, *_ACTIONS_LOGINS, *(n.strip() for n in extra.split(",") if n.strip())}
+    return frozenset(n.lower() for n in names)
+
+
 def _find_sticky_issue(
     repo: str,
     runner: GhRunner,
 ) -> Optional[dict]:
     """Search by marker. Returns the first issue (open OR closed) whose
-    body actually contains the marker, or None.
+    body actually contains the marker and whose author is one of the
+    accounts that maintain the report, or None.
 
     ``gh issue list --search`` is a tokenized full-text search, so it can
     return near-misses; each candidate's body is checked for the exact
     marker. Title is not used because humans may edit it; the marker is
-    structural."""
+    structural. Issues opened by any other account are ignored."""
     rc, out, err = runner([
         "issue", "list",
         "--repo", repo,
         "--state", "all",
         "--search", STICKY_MARKER,
-        "--json", "number,state,title,url,body",
+        "--json", "number,state,title,url,body,author",
         "--limit", "20",
     ])
     if rc != 0:
         raise RuntimeError(f"gh issue list failed: {err.strip() or out.strip()}")
     items = json.loads(out or "[]")
+    trusted = _trusted_authors(repo)
     for item in items:
-        if STICKY_MARKER in (item.get("body") or ""):
+        login = str((item.get("author") or {}).get("login") or "").lower()
+        if login in trusted and STICKY_MARKER in (item.get("body") or ""):
             return item
     return None
 

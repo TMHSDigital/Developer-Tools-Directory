@@ -18,6 +18,8 @@ jobs:
     name: Sync README, CLAUDE.md, and docs from registry
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    # Runs from main only, including manual runs: the app token can push.
+    if: github.ref == 'refs/heads/main'
     # GITHUB_TOKEN only checks out. The branch push and the PR use the
     # TMHSDigital Dev-Tools Sync app token minted below.
     permissions:

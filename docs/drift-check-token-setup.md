@@ -22,6 +22,10 @@ that repo without credentials and logs
 Tool-repo workflows that consume the composite action via `mode=self`
 need nothing beyond their own `GITHUB_TOKEN`.
 
+The checker only updates a report issue opened by GitHub Actions or by the
+repository owner. If the report is opened with another account's token, list
+that account in `DRIFT_CHECK_STICKY_AUTHORS` (comma separated).
+
 ## If a private repo joins the registry
 
 `GITHUB_TOKEN` cannot read another private repo. Do not add a personal

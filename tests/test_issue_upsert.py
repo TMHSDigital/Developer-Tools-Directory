@@ -110,6 +110,7 @@ def test_update_when_existing_open_and_drift():
         "state": "OPEN",
         "title": STICKY_TITLE,
         "body": STICKY_MARKER,
+        "author": {"login": "app/github-actions", "is_bot": True},
         "url": "https://github.com/.../issues/7",
     }])
     runner = _ScriptedRunner(queue=[
@@ -134,6 +135,7 @@ def test_reopen_when_existing_closed_and_drift():
         "state": "CLOSED",
         "title": STICKY_TITLE,
         "body": STICKY_MARKER,
+        "author": {"login": "app/github-actions", "is_bot": True},
         "url": "https://github.com/.../issues/11",
     }])
     runner = _ScriptedRunner(queue=[
@@ -166,6 +168,7 @@ def test_close_when_existing_open_and_clean():
         "state": "OPEN",
         "title": STICKY_TITLE,
         "body": STICKY_MARKER,
+        "author": {"login": "app/github-actions", "is_bot": True},
         "url": "https://github.com/.../issues/9",
     }])
     runner = _ScriptedRunner(queue=[
@@ -203,6 +206,7 @@ def test_no_op_when_clean_and_existing_closed():
         "state": "CLOSED",
         "title": STICKY_TITLE,
         "body": STICKY_MARKER,
+        "author": {"login": "app/github-actions", "is_bot": True},
         "url": "https://github.com/.../issues/9",
     }])
     runner = _ScriptedRunner(queue=[(0, existing, "")])
@@ -312,3 +316,39 @@ def test_gh_token_is_exported_to_default_runner(monkeypatch):
     upsert_sticky_issue([_snap()], [], meta_commit="abc", gh_token="tok_123")
     assert seen["env"]["GH_TOKEN"] == "tok_123"
     assert seen["timeout"]
+
+
+def _marker_issue(number, login):
+    return {
+        "number": number,
+        "state": "OPEN",
+        "title": STICKY_TITLE,
+        "body": STICKY_MARKER,
+        "url": f"https://github.com/.../issues/{number}",
+        "author": {"login": login, "is_bot": login.startswith("app/")},
+    }
+
+
+def test_marker_issue_from_another_account_is_left_alone():
+    items = json.dumps([_marker_issue(99, "someone-else")])
+    runner = _ScriptedRunner(queue=[(0, items, ""), (0, "https://x/issues/51", "")])
+    action, _ = upsert_sticky_issue([_snap()], [_err()], meta_commit="abc", runner=runner)
+    assert action == "created"
+    assert not any(c[:2] == ["issue", "edit"] for c in runner.calls)
+    assert "author" in runner.calls[0][runner.calls[0].index("--json") + 1]
+
+
+def test_report_maintainer_issue_is_used_even_when_a_newer_one_exists():
+    items = json.dumps([_marker_issue(99, "someone-else"), _marker_issue(10, "TMHSDigital")])
+    runner = _ScriptedRunner(queue=[(0, items, ""), (0, "", "")])
+    action, url = upsert_sticky_issue([_snap()], [_err()], meta_commit="abc", runner=runner)
+    assert action == "updated" and url.endswith("/10")
+    assert runner.calls[1][:3] == ["issue", "edit", "10"]
+
+
+def test_extra_report_accounts_from_environment(monkeypatch):
+    monkeypatch.setenv("DRIFT_CHECK_STICKY_AUTHORS", "report-bot, other-bot")
+    items = json.dumps([_marker_issue(12, "report-bot")])
+    runner = _ScriptedRunner(queue=[(0, items, ""), (0, "", "")])
+    action, _ = upsert_sticky_issue([_snap()], [_err()], meta_commit="abc", runner=runner)
+    assert action == "updated"

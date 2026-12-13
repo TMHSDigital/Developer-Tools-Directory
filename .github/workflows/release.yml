@@ -18,7 +18,8 @@ jobs:
     name: Check VERSION vs latest tag
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    if: "!contains(github.event.head_commit.message, '[skip ci]')"
+    # Releases are cut from main only, including manual runs.
+    if: "github.ref == 'refs/heads/main' && !contains(github.event.head_commit.message, '[skip ci]')"
     outputs:
       should-release: ${{ steps.compare.outputs.should-release == 'true' || steps.resume.outputs.missing == 'true' }}
       version: ${{ steps.compare.outputs.version }}
@@ -180,7 +181,7 @@ jobs:
   release:
     name: Tag and release
     needs: check-version
-    if: needs.check-version.outputs.should-release == 'true'
+    if: github.ref == 'refs/heads/main' && needs.check-version.outputs.should-release == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
