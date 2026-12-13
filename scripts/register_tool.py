@@ -63,13 +63,17 @@ def fetch_about(repo: str) -> About:
     try:
         result = subprocess.run(
             ["gh", "repo", "view", repo, "--json", fields],
-            capture_output=True, text=True, timeout=60,
+            # gh writes UTF-8; the Windows locale code page would turn a
+            # non-ASCII description into mojibake in registry.json (#308).
+            capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60,
         )
     except (subprocess.TimeoutExpired, OSError) as exc:
         print(f"warning: gh repo view failed for {repo}: {exc}", file=sys.stderr)
         return None
     if result.returncode != 0:
-        print(f"warning: gh could not read {repo}; using the checkout only", file=sys.stderr)
+        lines = (result.stderr or "").strip().splitlines()
+        cause = lines[0].strip() if lines else f"gh exited {result.returncode}"
+        print(f"warning: gh could not read {repo} ({cause}); using the checkout only", file=sys.stderr)
         return None
     data = json.loads(result.stdout or "{}")
     return {
