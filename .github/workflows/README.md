@@ -63,6 +63,18 @@ jobs:
 
 Never use `permissions: write-all`.
 
+## Bot pull requests (sync app)
+
+`sync.yml` and `catalog-refresh.yml` open their PRs with a GitHub App installation token, not a personal access token. GitHub does not start `pull_request` workflows for PRs created with the default `GITHUB_TOKEN`, so the required checks would never run on those PRs; an app token does start them.
+
+- **App:** `TMHSDigital Dev-Tools Sync`, owned by TMHSDigital, installable only on this account, installed on this repo. Repository permissions: Contents read/write, Pull requests read/write (Metadata read is implied). No webhook.
+- **Repo variable `SYNC_APP_CLIENT_ID`:** the app's client ID (not a secret).
+- **Repo secret `SYNC_APP_PRIVATE_KEY`:** a private key generated on the app's settings page (the full PEM).
+- Each run mints a short-lived token with `actions/create-github-app-token` (SHA-pinned), scoped to this repository with only `contents: write` and `pull-requests: write`, and revoked when the job ends. The job's own `GITHUB_TOKEN` keeps only `contents: read` for the checkout.
+- If the key or the installation is missing, the "Mint sync app token" step fails, so the run goes red rather than opening a PR that cannot be merged. It only runs when there is something to sync.
+
+Rotate the key by generating a new one on the app's settings page, replacing `SYNC_APP_PRIVATE_KEY`, dispatching `sync.yml` once to confirm, then deleting the old key there.
+
 ## Branch protection (active ruleset)
 
 `main` is protected by a GitHub ruleset named `main protection`. The ruleset is the active enforcement mechanism; the settings listed here are the canonical record because ruleset configuration lives in repo settings, not in git history.
@@ -133,4 +145,4 @@ When a third-party action releases a new version:
 - `release-drafter/release-drafter` in `release-drafter.yml` is SHA-pinned (v7.11.0) and runs only on pushes to main. Dependabot proposes SHA bumps.
 - Both conventions above are enforced by `tests/test_workflow_hygiene.py` (workflows) and `tests/test_composite_action_shape.py` (composite actions).
 - `peter-evans/create-pull-request` in `sync.yml` and `catalog-refresh.yml` is SHA-pinned. Update as releases land.
-- `sync.yml` opens its PR with `secrets.SYNC_PR_TOKEN` when set. GitHub does not start `pull_request` workflows for PRs created with the default `GITHUB_TOKEN`, so without that secret the required checks never run on the sync PR. Fallback: close and reopen the PR (or push an empty commit to `chore/registry-sync`) to trigger them. To enable, add a fine-grained PAT scoped to this repo with Contents and Pull requests read/write as the `SYNC_PR_TOKEN` Actions secret.
+- `actions/create-github-app-token` in `sync.yml` and `catalog-refresh.yml` is SHA-pinned (v3.4.0). Dependabot proposes SHA bumps. See "Bot pull requests (sync app)" above for the app and its secret.
