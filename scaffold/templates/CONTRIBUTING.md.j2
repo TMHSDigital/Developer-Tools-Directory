@@ -64,7 +64,7 @@ Bump the version in `package.json` in your PR (e.g. `npm version <patch|minor|ma
 
 ## Inbound license grant and DCO
 
-This project's outbound license is {{ license_spdx }}. Contributions are accepted inbound under a broader grant via the Developer Certificate of Origin (DCO). Both pieces are required because {{ license_spdx }} alone cannot cleanly accept third-party derivatives.
+This project's outbound license is {{ license_spdx }}. Contributions are accepted inbound under a broader grant via the Developer Certificate of Origin (DCO).{% if license_key == 'cc-by-nc-nd-4.0' %} Both pieces are required because the NoDerivatives clause of {{ license_spdx }} would otherwise prevent the project from accepting pull requests (every pull request is a derivative).{% endif %}
 
 ### Required grant
 
@@ -79,5 +79,7 @@ git commit -s -m "{{ 'feat: add new skill' if type == 'cursor-plugin' else 'feat
 ```
 
 This appends a line like `Signed-off-by: Jane Developer <jane@example.com>` to the commit message. The GitHub DCO App enforces this on every PR.
+
+The name and email in the sign-off become part of the public Git history and cannot be removed after the pull request merges. The no-reply address GitHub gives your account (shown under Settings, Emails) satisfies the DCO if you do not want to publish a personal address.
 
 For the full inbound/outbound model and rationale, see [`standards/licensing.md`](https://github.com/TMHSDigital/Developer-Tools-Directory/blob/main/standards/licensing.md) in the Developer-Tools-Directory meta-repo.

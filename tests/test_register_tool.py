@@ -108,3 +108,40 @@ def test_write_registers_and_syncs(tmp_path):
     # A second run is refused instead of duplicating the entry.
     assert rt.main(args, fetch=lambda _r: ABOUT) == 1
     assert len(json.loads((catalog / "registry.json").read_text(encoding="utf-8"))) == len(registry)
+
+
+# #360: the scaffold and register_tool share one entry builder, so both
+# produce the same fields, in the same order, with the same defaults.
+@pytest.mark.parametrize("kind,deployed", [("cursor-plugin", False), ("mcp-server", False), ("mcp-server", True)])
+def test_scaffold_and_register_builders_agree(tmp_path, kind, deployed):
+    import generator
+
+    if kind == "cursor-plugin":
+        root = _plugin(tmp_path / "r")
+    else:
+        root = _server(tmp_path / "r")
+        if deployed:
+            (root / ".drift-check.json").write_text('{"archetype": "deployed-service"}', encoding="utf-8")
+    registered = rt.build_entry("TMHSDigital/Acme", root, ABOUT)
+    scaffolded = generator.build_registry_entry(
+        name="Acme", slug="acme", description="x", repo_type=kind, skill_count=0,
+        rule_count=0, license_key="cc-by-nc-nd-4.0", deployed_service=deployed,
+    )
+    assert list(registered) == list(scaffolded)
+    assert registered["extras"] == scaffolded["extras"] == {}
+    assert registered["category"] == scaffolded["category"] == v.DEFAULT_CATEGORY
+    assert v.validate([registered]) == [] and v.validate([scaffolded]) == []
+
+
+def test_make_entry_defaults():
+    import generator
+
+    common = dict(repo="O/x", slug="x", description="d", homepage="", skills=0, rules=0,
+                  mcp_tools=0, topics=[], status="experimental", license_id="MIT")
+    plugin = generator.make_entry(name="X", repo_type="cursor-plugin", npm="@tmhs/x", **common)
+    assert plugin["language"] == "Python" and "npm" not in plugin and "archetype" not in plugin
+    server = generator.make_entry(name="X", repo_type="mcp-server", npm="@tmhs/x", **common)
+    assert server["language"] == "TypeScript" and server["npm"] == "@tmhs/x"
+    deployed = generator.make_entry(name="X", repo_type="mcp-server", npm="@tmhs/x",
+                                    archetype="deployed-service", **common)
+    assert deployed["archetype"] == "deployed-service" and "npm" not in deployed

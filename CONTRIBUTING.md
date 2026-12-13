@@ -417,6 +417,8 @@ git commit -s -m "feat: add new standard"
 
 Your name and email must match your Git identity. Use a real name - pseudonyms are not accepted.
 
+The name and email in the sign-off become part of the public Git history and cannot be removed after the pull request merges. The no-reply address GitHub gives your account (shown under Settings, Emails) satisfies the DCO if you do not want to publish a personal address.
+
 If you forget to sign off, amend the commit:
 
 ```bash
