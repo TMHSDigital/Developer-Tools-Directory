@@ -1,0 +1,5 @@
+# Lint with the rule set ruff selected by default before 0.17 (pyflakes plus
+# the pycodestyle E4/E7/E9 errors). ruff 0.17 widened its defaults; pinning the
+# selection here keeps a ruff bump from changing what CI enforces (#352).
+[lint]
+select = ["E4", "E7", "E9", "F"]
