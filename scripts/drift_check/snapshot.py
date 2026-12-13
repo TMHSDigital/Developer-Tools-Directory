@@ -9,7 +9,7 @@ File discovery is restricted to the four agent-file shapes we care about:
 * ``AGENTS.md`` at repo root (optional)
 * ``CLAUDE.md`` at repo root (optional)
 * every ``skills/<name>/SKILL.md``
-* every ``rules/*.mdc``
+* every ``rules/*.mdc`` (``site-template/rule_files.py``)
 
 Plus ``.cursor-plugin/plugin.json`` for repo-type detection (not parsed
 into a FileSnapshot since it has no signal).
@@ -33,7 +33,7 @@ from typing import Dict, Iterator, Optional, Tuple
 
 from ..fleet_repo import detect_repo_type, rmtree
 from .pragma import extract_pragmas
-from .signals import detect_signal
+from .signals import detect_signal, is_rule_file
 from .models import (
     DriftConfig,
     FileSnapshot,
@@ -158,7 +158,7 @@ def _collect_paths(repo_path: Path) -> list[Path]:
     rules_dir = repo_path / "rules"
     if rules_dir.is_dir():
         for rule in sorted(rules_dir.iterdir()):
-            if rule.is_file() and rule.suffix.lower() == ".mdc":
+            if is_rule_file(rule):
                 out.append(rule)
     return out
 

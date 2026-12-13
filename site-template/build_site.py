@@ -16,6 +16,7 @@ from pathlib import Path
 from jinja2 import Environment, FileSystemLoader
 
 from frontmatter_split import split_frontmatter
+from rule_files import is_rule_file
 from site_anchors import RULE, SKILL, TOOL, anchor_ids
 
 
@@ -162,7 +163,7 @@ def parse_rules(repo_root: Path) -> list[dict]:
 
     results = []
     for rule_file in sorted(rules_dir.iterdir()):
-        if rule_file.suffix not in (".mdc", ".md"):
+        if not is_rule_file(rule_file):
             continue
 
         # Frontmatter keys are read as a dict, so their order does not

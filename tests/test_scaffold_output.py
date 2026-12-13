@@ -67,6 +67,29 @@ def test_hostile_text_yields_well_formed_output(tmp_path: Path, kw: dict):
         assert "&lt;bar&gt;" in page
 
 
+def test_plugin_with_python_mcp_gets_its_key_files(tmp_path: Path):
+    """The key-file checks validate.yml used to run as shell `test -f`
+    lines (#192). Workflows are covered by test_emitted_workflow_set_exact."""
+    repo = _gen(tmp_path, name="Key Files", repo_type="cursor-plugin", mcp_server=True, skills=2, rules=1)
+    for rel in (
+        ".cursor-plugin/plugin.json",
+        ".github/dependabot.yml",
+        "site.json",
+        "mcp-tools.json",
+        "mcp-server/server.py",
+    ):
+        assert (repo / rel).is_file(), rel
+
+
+def test_site_json_writes_only_keys_the_fleet_template_reads(tmp_path: Path):
+    """The Editorial fleet template (#382) ignores accentLight and the hero
+    gradient; the scaffold no longer writes them. accent tints links."""
+    repo = _gen(tmp_path, name="Site Keys", repo_type="mcp-server")
+    site = json.loads((repo / "site.json").read_text(encoding="utf-8"))
+    assert re.fullmatch(r"#[0-9a-f]{6}", site["accent"])
+    assert not {"accentLight", "heroGradientFrom", "heroGradientTo"} & set(site)
+
+
 def test_mcp_server_gets_buildable_typescript_skeleton(tmp_path: Path):
     repo = _gen(tmp_path, name="Skeleton Server", repo_type="mcp-server")
     for rel in ("tsconfig.json", "src/index.ts", "src/server.ts", "src/__tests__/server.test.ts"):

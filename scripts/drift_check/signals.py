@@ -35,12 +35,12 @@ from .semver import parse_version
 from .models import SignalFormat, SignalResult
 
 
-def _load_frontmatter_split():
-    """The shared frontmatter splitter (#317). It lives in
-    ``site-template/frontmatter_split.py`` because tool-repo Pages builds
-    sparse-check-out only that directory; the drift checker always runs from
-    a full checkout of this repo, so it loads the module by path."""
-    name = "frontmatter_split"
+def _load_site_template_module(name: str):
+    """A module shared with the site builder: the frontmatter splitter
+    (#317) and the rule-file test (#192). They live in ``site-template/``
+    because tool-repo Pages builds sparse-check-out only that directory; the
+    drift checker always runs from a full checkout of this repo, so it loads
+    them by path."""
     module = sys.modules.get(name)
     if module is None:
         path = Path(__file__).resolve().parents[2] / "site-template" / f"{name}.py"
@@ -51,7 +51,8 @@ def _load_frontmatter_split():
     return module
 
 
-split_frontmatter = _load_frontmatter_split().split_frontmatter
+split_frontmatter = _load_site_template_module("frontmatter_split").split_frontmatter
+is_rule_file = _load_site_template_module("rule_files").is_rule_file
 
 
 BOM = b"\xef\xbb\xbf"
