@@ -16,6 +16,7 @@ from pathlib import Path
 from jinja2 import Environment, FileSystemLoader
 
 from frontmatter_split import split_frontmatter
+from site_anchors import RULE, SKILL, TOOL, anchor_ids
 
 
 class InputError(ValueError):
@@ -375,6 +376,17 @@ def group_by_category(items: list[dict]) -> dict[str, list[dict]]:
     return dict(sorted(groups.items(), key=lambda kv: (kv[0].casefold(), kv[0])))
 
 
+def assign_anchors(skills: list[dict], rules: list[dict], mcp_tools: list[dict]) -> None:
+    """Give every skill, rule and MCP tool row its stable ``anchor`` id
+    (``skill-<slug>``, ``rule-<slug>``, ``tool-<slug>``) so it can be linked
+    to, for example from a catalog search hit (#323)."""
+    for kind, items in ((SKILL, skills), (RULE, rules), (TOOL, mcp_tools)):
+        items = [item for item in items if isinstance(item, dict)]
+        names = [str(item.get("name", "")) for item in items]
+        for item, anchor in zip(items, anchor_ids(kind, names)):
+            item["anchor"] = anchor
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
@@ -411,6 +423,7 @@ def main():
 
     skills = parse_skills(repo_root)
     rules = parse_rules(repo_root)
+    assign_anchors(skills, rules, mcp_tools)
     mcp_grouped = group_by_category(mcp_tools)
     changelog = parse_changelog(repo_root)
 

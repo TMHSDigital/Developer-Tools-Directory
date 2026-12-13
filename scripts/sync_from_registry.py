@@ -49,6 +49,12 @@ except ImportError:  # run directly as scripts/sync_from_registry.py
     )
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
+# The fleet-site anchor helper lives in site-template/ (it must import from
+# a sparse checkout of that folder alone), so it is shared from there (#323).
+_SITE_TEMPLATE = str(REPO_ROOT / "site-template")
+if _SITE_TEMPLATE not in sys.path:
+    sys.path.insert(0, _SITE_TEMPLATE)
+from site_anchors import RULE, SKILL, TOOL, anchor_ids  # noqa: E402
 REGISTRY_PATH = REPO_ROOT / "registry.json"
 README_PATH = REPO_ROOT / "README.md"
 CLAUDE_PATH = REPO_ROOT / "CLAUDE.md"
@@ -91,6 +97,12 @@ def standards_index(standards_dir: "Path | None" = None) -> list[tuple[str, str,
 # name arrays are preserved from the existing index (refreshed out-of-band by
 # site-template/aggregate_search.py against local repo checkouts).
 SEARCH_ARRAY_FIELDS = ("skills", "rules", "mcpTools")
+# Anchor kind for each name array: a fleet site gives the row for a skill,
+# rule or MCP tool the id ``<kind>-<slug>`` (site-template/site_anchors.py).
+SEARCH_ANCHOR_KINDS = {"skills": SKILL, "rules": RULE, "mcpTools": TOOL}
+# pagesType of a homepage built from site-template/, whose rows carry those
+# ids. mkdocs sites and npm pages do not.
+FLEET_SITE_PAGES_TYPES = ("static",)
 
 
 def load_registry(registry_path: Path = REGISTRY_PATH) -> list[dict[str, Any]]:
@@ -490,8 +502,20 @@ def build_search_index(
         }
         for field in SEARCH_ARRAY_FIELDS:
             entry[field] = list(prior.get(field, []))
+        if e.get("pagesType") in FLEET_SITE_PAGES_TYPES and entry["homepage"]:
+            set_site_anchors(entry)
         index.append(entry)
     return index
+
+
+def set_site_anchors(entry: dict[str, Any]) -> None:
+    """Store, beside each name array, the row ids the tool's fleet site gives
+    those names, so a catalog search hit can link to
+    ``<homepage>#<id>`` (#323). Call again whenever the names change."""
+    entry["anchors"] = {
+        field: anchor_ids(kind, [str(n) for n in entry.get(field, [])])
+        for field, kind in SEARCH_ANCHOR_KINDS.items()
+    }
 
 
 def render_search_index(index: list[dict[str, Any]]) -> str:

@@ -25,6 +25,7 @@ async function visibleCards(page) {
       type: c.dataset.type,
       category: c.dataset.category,
       hint: (c.querySelector(".match-hint") || {}).textContent || "",
+      hintHref: (c.querySelector(".match-hint a") || { getAttribute: () => "" }).getAttribute("href") || "",
     })),
   );
 }
@@ -46,6 +47,19 @@ async function visibleCards(page) {
   let cards = await visibleCards(page);
   check(cards.length === 1 && cards[0].slug === "unity-developer-tools", "'unity shader' shows only Unity");
   check(/Shader Development/.test(cards[0] ? cards[0].hint : ""), "hint names the Shader Development skill");
+
+  // #323: a hit on a fleet site (pagesType static) links to the row's anchor;
+  // Unity's site is mkdocs, so its hint stays plain text.
+  check(cards[0] && cards[0].hintHref === "", "a non-fleet site's hint is not a link");
+  await page.goto(`${PAGE}?q=container%20logs`);
+  cards = await visibleCards(page);
+  const homepages = Object.fromEntries(registry.map((t) => [t.slug, t.homepage || ""]));
+  const linked = cards.filter((c) => c.hintHref);
+  check(linked.length > 0, "'container logs' gives a hint that links to a fleet site row");
+  check(
+    linked.every((c) => homepages[c.slug] && c.hintHref.startsWith(homepages[c.slug] + "#") && /#(skill|rule|tool)-[a-z0-9_-]+$/.test(c.hintHref)),
+    "hint links are <homepage>#<kind>-<slug>",
+  );
 
   // #335: the query is split like the index, so other identifier styles match.
   for (const q of ["container-logs", "container_logs", "lookup-native"]) {
