@@ -12,7 +12,12 @@ Notable changes to the Developer Tools Directory meta-repo. The format follows [
 - `scripts/register_tool.py` builds a registry entry from an existing repo (#243).
 - `sync_from_registry.py --check` prints a short diff of what drifted (#249).
 - Catalog: search matches every word in any order (#240), and an empty state offers a one-click reset (#250).
-- Weekly `catalog-refresh.yml` rebuilds the search index and reports GitHub About drift (#241).
+- Weekly `catalog-refresh.yml` rebuilds the search index and reports GitHub About drift (#241); it now also writes registry count fixes into its bot PR (#321) and prints the `gh repo edit` commands that fix About drift (`check_fleet_about.py --commands`, #362).
+- `drift_check` CLI: `--gh-annotations` (file annotations per finding; the composite action passes it, #363), `--snapshot-deadline` (#307), and an opt-in, local-only `--fix-workflows` that writes the scaffold render for missing or stale workflows and keeps the repo's pins (#322).
+- release-doc-sync: `--dry-run` (and a `dry-run` action input) prints the rewrite as a diff and writes nothing (#364).
+- Registry: optional `deprecation: {sunset, replacement}` for deprecated entries, shown on the muted card (#361); `validate_registry.py --base` enforces the lifecycle transition table and blocks entry removal on pull requests, with `[lifecycle-override]` as the opt-out (#320).
+- Catalog: filter by type and category together (`?type=`; old `?cat=cursor-plugin|mcp-server` links still work) (#319).
+- Scaffold: generated `validate.yml` and `ci.yml` have a PR-time `version-bump-check` job (#303), and both release templates resume a tag that has no GitHub Release (#302).
 
 ### Changed
 
@@ -22,6 +27,12 @@ Notable changes to the Developer Tools Directory meta-repo. The format follows [
 - `drift-check.yml` runs on the built-in `GITHUB_TOKEN` only; the `DRIFT_CHECK_TOKEN` personal access token is no longer used.
 - `sync.yml` and `catalog-refresh.yml` open their PRs with a short-lived GitHub App token (`TMHSDigital Dev-Tools Sync`) instead of the `SYNC_PR_TOKEN` personal access token, so the required checks start on those PRs. Their `GITHUB_TOKEN` drops to `contents: read`.
 - Scaffold: generated tool repos bump the version in the PR and `release.yml` only tags (#222); new repos are validated and registered as `experimental` (#226); new mcp-servers use TypeScript 7 and vitest 5 (#256).
+- release-doc-sync composite action: `sync.py` also comes from the `uses:` ref (`github.action_ref`), not the floating `v1` tag (#213). `changelog-action` can now be `updated` (with `changed=true`) when an `Unreleased` heading for the new version is dated (#217) (#357).
+- release-doc-sync: every tool error (bad arguments, unreadable or non-UTF-8 docs) exits 2, which the action fails on; before, Python's exit 1 read as "changed" (#152). `--date` must be `YYYY-MM-DD` (#332).
+- Drift check: tool errors (bad STANDARDS_VERSION, malformed registry, crashes) exit 2, not 1 (#300); a run where every clone fails still writes a summary of the causes (#305); `skip_checks` names are validated (#348); the composite action no longer installs Python packages (#351); pull-request runs of the meta workflow fail on errors only (#325).
+- Scaffold: generated SECURITY.md and Code of Conduct send reports to the repo's private advisory form (#310); `--license apache-2.0` writes the full license text (#311); generated jobs set `timeout-minutes` (#324); `publish.yml` builds the release tag and uses OIDC only (#327, #347).
+- CI: the VERSION-bump gate diffs from the merge base (#299); CodeQL also analyzes the workflows and the catalog script (#326); the safety scan covers every tracked text file and checks PR commit addresses (#342); ruff is pinned in `requirements-test.txt` (#352).
+- Internals: shared `scripts/fleet_repo.py` helpers and one scaffold module name (#316); one frontmatter splitter for the drift checker and the site builder (#317); one registry-entry builder (#360); findings carry a machine-readable `code` (#359).
 
 ### Security
 
@@ -38,3 +49,10 @@ Notable changes to the Developer Tools Directory meta-repo. The format follows [
 - Registry: tool counts corrected and checked against the repos weekly (#228); `npm` must name a package after `@tmhs/` (#276).
 - release-doc-sync: dates the scaffold's `Unreleased` heading on first release (#217) and rewrites a version that ends a sentence (#274).
 - Bundled Inter and JetBrains Mono fonts ship their SIL OFL license texts (#265).
+- Fleet site builder: a UTF-8 BOM no longer hides frontmatter or breaks JSON (#309); malformed JSON names the file (#329); descriptions end at a word boundary, names keep acronyms, categories sort case-insensitively (#330); the changelog no longer repeats a section and rules keep their globs (#158).
+- Fleet counts: `--check-counts` exits 2 and names the repos it could not clone instead of passing with nothing compared (#306).
+- Drift check: one stalled clone no longer uses up the job (no anonymous retry after a timeout, shorter timeout, overall deadline) (#307); multi-line errors stay in one report row (#334); the placeholders check honors `skip_checks` and pragmas (#336); YAML block-list and commented `drift-ignore` pragmas parse (#338); an issues token alone can update the sticky issue (#339).
+- Scaffold: a prerelease meta `VERSION` no longer stops the scaffold (#301); accented names fold to ASCII slugs (#333); the README count check no longer matches a suffix (#337).
+- Windows: every `gh`/`git` subprocess decodes UTF-8, so `register_tool.py` no longer writes garbled descriptions (#308).
+- Catalog: "1 MCP tool" and consistent thousands separators (#331); kebab-case and snake_case queries match (#335); an entry without `category` gets the default chip (#340); README and CLAUDE.md tables skip archived tools and escape `|` (#341); the registry rejects unknown fields (#349).
+- GitHub CLI failures in `check_fleet_about.py` and `register_tool.py` show their cause (#328).
