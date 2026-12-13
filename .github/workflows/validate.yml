@@ -62,7 +62,7 @@ jobs:
         with:
           node-version: 22
 
-      # Parses the page, required element ids, embedded JSON, one card per
+      # Parses the page, required element ids, embedded JSON, one row per
       # shown tool, no cross-origin resources, and node --check on the inline
       # scripts (#184).
       - name: Check the catalog page structure
@@ -94,7 +94,7 @@ jobs:
           npm install --prefix "$RUNNER_TEMP/pw" --no-audit --no-fund "playwright@${PLAYWRIGHT_VERSION}"
           npx --prefix "$RUNNER_TEMP/pw" playwright install --with-deps chromium
 
-      # Search, chips, URL state, empty state and reset on docs/index.html.
+      # Search, capability view, stack links, sorting, URL state, empty state and reset on docs/index.html.
       - name: Catalog search and filters work in a browser
         run: NODE_PATH="$RUNNER_TEMP/pw/node_modules" node tests/browser/catalog_smoke.cjs
 

@@ -201,40 +201,45 @@ def test_committed_index_has_anchors_for_every_static_site():
 
 def _catalog_script() -> str:
     html = (REPO_ROOT / "docs" / "index.html").read_text(encoding="utf-8")
-    start = html.index("function findMatchSource")
+    start = html.index("var LISTS=")
     return html[start:html.index("function readUrl", start)]
 
 
 def test_catalog_hint_builds_a_link_without_html_sinks():
     script = _catalog_script()
-    assert "createElement('a')" in script
-    assert "setAttribute('href',src.href)" in script
+    assert "el('a',null,text)" in script
+    assert "a.setAttribute('href',href)" in script
     assert "idx.homepage+'#'+id" in script
     assert "innerHTML" not in script and "eval(" not in script
 
 
 def test_catalog_hint_link_runs_in_node():
-    """Run the catalog's findMatchSource on an index entry: a fleet site gets
-    ``<homepage>#<id>``, a tool without anchors gets plain text."""
+    """Run the catalog's capability and hint matching on an index entry: a
+    fleet site gets ``<homepage>#<id>``, a tool without anchors gets plain
+    text."""
     node = shutil.which("node")
     if not node:
         pytest.skip("node is not installed")
     html = (REPO_ROOT / "docs" / "index.html").read_text(encoding="utf-8")
     start = html.index("function splitWords")
-    end = html.index("function matchesFilters", start)
-    funcs = html[start:end]
-    funcs = funcs[:funcs.index("function buildIndex")] + funcs[funcs.index("/* The skill, rule or MCP tool name"):]
-    program = funcs + """
+    helpers = html[start:html.index("function buildIndex", start)]
+    matching = html[html.index("var LISTS="):html.index("function el(")]
+    program = helpers + matching + """
 var fleet={name:words('Sample'),skills:['Shader Development'],rules:[],mcpTools:['docker_containerLogs'],
   homepage:'https://tmhsdigital.github.io/sample/',anchors:{skills:['skill-shader-development'],rules:[],mcpTools:['tool-docker_containerlogs']}};
 var plain={name:words('Other'),skills:['Shader Development'],rules:[],mcpTools:[],homepage:'',anchors:null};
-console.log(JSON.stringify([findMatchSource(fleet,tokens('container logs')),findMatchSource(plain,tokens('shader'))]));
+console.log(JSON.stringify([findMatchSource(fleet,tokens('container logs')),findMatchSource(plain,tokens('shader')),
+  capMatches(fleet,tokens('sample shader')),capMatches(fleet,tokens('zzz'))]));
 """
     result = subprocess.run([node, "-e", program], capture_output=True, text=True)
     assert result.returncode == 0, result.stderr
-    linked, plain = json.loads(result.stdout)
+    linked, plain, caps, none = json.loads(result.stdout)
     assert linked == {
-        "label": "MCP tool: docker_containerLogs",
+        "label": "MCP tool", "name": "docker_containerLogs",
         "href": "https://tmhsdigital.github.io/sample/#tool-docker_containerlogs",
     }
-    assert plain == {"label": "skill: Shader Development", "href": ""}
+    assert plain == {"label": "Skill", "name": "Shader Development", "href": ""}
+    # A word in the tool's own name does not have to match the capability.
+    assert caps == [{"label": "Skill", "name": "Shader Development",
+                     "href": "https://tmhsdigital.github.io/sample/#skill-shader-development"}]
+    assert none == []

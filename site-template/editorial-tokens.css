@@ -1,0 +1,39 @@
+    /* editorial-tokens.css - the Editorial design tokens (light and dark) for
+       the tool-site template, embedded with a Jinja include. Values follow
+       the approved Editorial look: black and white, one signal red, a system
+       serif for titles, self-hosted Inter and JetBrains Mono.
+       tests/test_design_tokens.py pins these values. */
+    :root {
+      --bg: #ffffff;
+      --fg: #111111;
+      --mut: #5f5f5f;
+      --line: #e3e3e3;
+      --soft: #f6f6f4;
+      --acc: #d1361f;
+      --accbg: #fbe6e2;
+      --sans: Inter, system-ui, sans-serif;
+      --serif: Georgia, "Times New Roman", serif;
+      --mono: "JetBrains Mono", ui-monospace, monospace;
+    }
+    [data-theme="dark"] {
+      --bg: #111111;
+      --fg: #f2f2ee;
+      --mut: #9c9c96;
+      --line: #2b2b2b;
+      --soft: #1a1a1a;
+      --acc: #ff5a3c;
+      --accbg: #2a1713;
+    }
+    /* No script: follow the OS setting. The head script always sets
+       data-theme, so this only applies when JavaScript is off. */
+    @media (prefers-color-scheme: dark) {
+      html:not([data-theme]) {
+        --bg: #111111;
+        --fg: #f2f2ee;
+        --mut: #9c9c96;
+        --line: #2b2b2b;
+        --soft: #1a1a1a;
+        --acc: #ff5a3c;
+        --accbg: #2a1713;
+      }
+    }

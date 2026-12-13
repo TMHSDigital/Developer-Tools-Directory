@@ -76,7 +76,7 @@ jobs:
             Regenerated:
             - `README.md` tools table, descriptions, and stats
             - `CLAUDE.md` cataloged tools table and totals
-            - `docs/index.html` embedded registry, cards, filters, and stats
+            - `docs/index.html` embedded registry, tools table, stack links, and counts
             - `docs/search-index.json`, `docs/sitemap.xml`, `docs/robots.txt`
 
             Review the diff for accuracy. About section on GitHub is not updated by this workflow; the maintainer runs `python scripts/sync_from_registry.py --about` locally and pipes to `gh repo edit`.

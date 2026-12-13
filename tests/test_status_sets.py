@@ -28,12 +28,14 @@ def test_aggregate_counts_every_status_but_archived():
     assert sync.aggregate_stats(entries) == {"repos": 5, "skills": 5, "rules": 5, "mcpTools": 5}
 
 
-def test_catalog_hides_archived_cards_and_filter_option():
+def test_catalog_hides_archived_rows():
     entries = [_e(s) for s in v.STATUSES]
-    cards = sync.render_static_cards(entries)
-    assert 'data-status="archived"' not in cards
-    assert cards.count('class="tool-card') == 5
-    assert 'value="archived"' not in sync.render_filters(entries)
+    rows = sync.render_tool_rows(entries)
+    assert 'data-status="archived"' not in rows
+    assert rows.count('<tr class="row') == 5
+    # The Status column sorts the most usable statuses first.
+    ranks = {s: rows.split(f'data-status="{s}" data-rank="')[1].split('"')[0] for s in v.STATUSES if s != "archived"}
+    assert ranks["active"] == "0" and int(ranks["deprecated"]) > int(ranks["experimental"])
 
 
 def test_fleet_about_skips_only_archived():

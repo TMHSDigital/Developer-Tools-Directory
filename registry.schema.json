@@ -127,7 +127,7 @@
           "productivity",
           "developer-tooling"
         ],
-        "description": "Catalog filter chip; defaults to developer-tooling."
+        "description": "Catalog stack link; defaults to developer-tooling."
       },
       "deprecation": {
         "type": "object",

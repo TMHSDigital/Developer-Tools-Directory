@@ -59,7 +59,7 @@ Developer-Tools-Directory/
 
 ### registry.json
 
-Array of tool objects. Each entry has: `name`, `repo`, `slug`, `description`, `type` (cursor-plugin | mcp-server), `category` (catalog filter chip; allowed values in `scripts/validate_registry.py`), `homepage`, `skills`, `rules`, `mcpTools`, `extras`, `topics`, `status`, `language`, `license`, `pagesType`, `hasCI`. `status` is one of `experimental`, `beta`, `active`, `maintenance`, `deprecated`, or `archived` (see [`standards/lifecycle.md`](standards/lifecycle.md)). Optional fields: `npm` (an `@tmhs/` package; required for npm-published mcp-servers past experimental) and `archetype` (`deployed-service`, mcp-server only, with no `npm`).
+Array of tool objects. Each entry has: `name`, `repo`, `slug`, `description`, `type` (cursor-plugin | mcp-server), `category` (catalog stack link; allowed values in `scripts/validate_registry.py`), `homepage`, `skills`, `rules`, `mcpTools`, `extras`, `topics`, `status`, `language`, `license`, `pagesType`, `hasCI`. `status` is one of `experimental`, `beta`, `active`, `maintenance`, `deprecated`, or `archived` (see [`standards/lifecycle.md`](standards/lifecycle.md)). Optional fields: `npm` (an `@tmhs/` package; required for npm-published mcp-servers past experimental) and `archetype` (`deployed-service`, mcp-server only, with no `npm`).
 
 There is intentionally no per-tool `version` field. Tool repos release often (any PR can bump the version), so a catalog-pinned version re-stales on each tool's next release; the catalog tracks tools by repo and homepage instead. Do not reintroduce it.
 
@@ -81,11 +81,11 @@ Templates in `scaffold/templates/` produce: GitHub Actions workflows, README.md,
 
 ### docs/ (catalog site)
 
-Static single page; all CSS and JS are inline in `docs/index.html` (there is no separate stylesheet or script file). No build step. No external CDN. `sync_from_registry.py` pre-renders the tool cards, filter chips, and hero stats so the page works without JavaScript; the inline script fetches nothing at runtime: it filters those cards in place using the embedded search index. The `pages.yml` workflow copies `registry.json` and `assets/` into `docs/` and stamps the footer date at deploy time. Refresh search data with `python site-template/aggregate_search.py --clone`. The same script checks the registry's `skills`/`rules`/`mcpTools` counts against fresh clones (`--check-counts`; `--write-counts` fixes them, then run the sync script); `fleet-counts.yml` runs the check weekly, and `catalog-refresh.yml` rebuilds the search index weekly and opens a PR when it changed (it also reports GitHub About drift in its run summary). MCP tools are only compared for repos that ship `mcp-tools.json`. Never use `innerHTML`/`eval` with registry data - the safety-scan CI job blocks reintroduction.
+Static single page; all CSS and JS are inline in `docs/index.html` (there is no separate stylesheet or script file). No build step. No external CDN. `sync_from_registry.py` pre-renders the tools table (one row per tool, with a detail row holding the install text derived from the registry), the stack links, the intro counts, the standards list, and copies the Editorial tokens from `site-template/editorial-tokens.css`, so the page works without JavaScript; the inline script fetches nothing at runtime: it sorts and filters those rows in place and builds the capability view (Capabilities | Tools tabs) from the embedded search index. The `pages.yml` workflow copies `registry.json` and `assets/` into `docs/` and stamps the footer date at deploy time. Refresh search data with `python site-template/aggregate_search.py --clone`. The same script checks the registry's `skills`/`rules`/`mcpTools` counts against fresh clones (`--check-counts`; `--write-counts` fixes them, then run the sync script); `fleet-counts.yml` runs the check weekly, and `catalog-refresh.yml` rebuilds the search index weekly and opens a PR when it changed (it also reports GitHub About drift in its run summary). MCP tools are only compared for repos that ship `mcp-tools.json`. Never use `innerHTML`/`eval` with registry data - the safety-scan CI job blocks reintroduction.
 
 ### standards/
 
-Markdown documents defining conventions for every tool repo. The index in [`standards/README.md`](standards/README.md) is the authoritative list (and the catalog site renders a card per file).
+Markdown documents defining conventions for every tool repo. The index in [`standards/README.md`](standards/README.md) is the authoritative list (and the catalog site lists each file).
 
 ## Cataloged Tools
 
@@ -172,14 +172,14 @@ python scaffold/create-tool.py \
 
 ### Testing the docs site locally
 
-Open `docs/index.html` in a browser. The page embeds all its data (cards, stats, registry, search index), so it works the same from disk as on GitHub Pages.
+Open `docs/index.html` in a browser. The page embeds all its data (table rows, counts, registry, search index), so it works the same from disk as on GitHub Pages.
 
 ### CI validation
 
 `validate.yml` runs on every PR and push to main:
 - Registry JSON syntax and schema validation
-- Docs site structure (`scripts/check_docs_site.py`: required elements, embedded JSON, one card per shown tool, no cross-origin resources, `node --check` on the inline scripts)
-- Catalog browser smoke (`tests/browser/catalog_smoke.cjs` in headless Chromium: search, filter chips, URL state, empty state and reset; not a required check)
+- Docs site structure (`scripts/check_docs_site.py`: required elements, embedded JSON, one row and detail row per shown tool, no cross-origin resources, `node --check` on the inline scripts)
+- Catalog browser smoke (`tests/browser/catalog_smoke.cjs` in headless Chromium: search and capability view, stack links, sorting, URL state and old-link mapping, empty state and reset, no horizontal scroll at 390px; not a required check)
 - Scaffold Python syntax check
 - Scaffold dry-run test (generates repo, verifies key files exist, scans for leaked business email)
 - `sync-check` job: runs `python scripts/sync_from_registry.py --check` and fails on drift

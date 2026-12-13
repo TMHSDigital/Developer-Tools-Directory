@@ -62,7 +62,7 @@ VALID_TYPES = {"cursor-plugin", "mcp-server"}
 # status set used anywhere is derived here (#171).
 STATUSES = ("experimental", "beta", "active", "maintenance", "deprecated", "archived")
 VALID_STATUS = frozenset(STATUSES)
-# Shown on the catalog site and counted in every aggregate (hero stats,
+# Shown on the catalog site and counted in every aggregate (intro counts,
 # README, CLAUDE.md, the GitHub About line, the fleet About report).
 COUNTED_STATUSES = VALID_STATUS - {"archived"}
 # Still maintained in some form: checked by the fleet drift run (--all).
@@ -83,8 +83,8 @@ VALID_PAGES = {"static", "mkdocs", "none"}
 VALID_ARCHETYPES = {"deployed-service"}
 VALID_LICENSES = {"CC-BY-NC-ND-4.0", "CC-BY-NC-ND-4.0 AND MIT", "MIT", "Apache-2.0"}
 NPM_SCOPE = "@tmhs/"
-# Catalog filter categories, in display order. The catalog site renders one
-# filter chip per category in use (scripts/sync_from_registry.py).
+# Catalog stack categories, in display order. The catalog site renders one
+# stack link per category in use (scripts/sync_from_registry.py).
 CATEGORIES: dict[str, str] = {
     "game-dev": "Game Dev",
     "3d-media": "3D & Media",
@@ -129,7 +129,7 @@ def json_schema() -> dict[str, Any]:
     props["homepage"]["pattern"] = "^(https://.*)?$"
     # At least one character after the scope: "@tmhs/" alone names no package (#276).
     props["npm"]["pattern"] = "^" + NPM_SCOPE + "."
-    props["category"]["description"] = "Catalog filter chip; defaults to %s." % DEFAULT_CATEGORY
+    props["category"]["description"] = "Catalog stack link; defaults to %s." % DEFAULT_CATEGORY
     props["status"]["description"] = "Lifecycle status (standards/lifecycle.md)."
     props["deprecation"] = {
         "type": "object",

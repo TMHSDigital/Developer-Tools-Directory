@@ -55,7 +55,7 @@ The `registry.json` schema allows all six values. CI validates.
 - Announced deprecation with a sunset date (minimum 6 months from announcement).
 - The `registry.json` entry carries `"deprecation": {"sunset": "YYYY-MM-DD", "replacement": "<slug>"}`. `sunset` is required while the status is `deprecated`; `replacement` is optional and names another registry entry by slug. The field stays when the entry is archived and is rejected on any other status.
 - `README.md` opens with a deprecation banner linking to the replacement (if any).
-- Catalog site renders the card with a muted style, a deprecation badge, and a line naming the sunset date and the replacement.
+- Catalog site renders the row with a muted style, the `deprecated` status, and a line in the row detail naming the sunset date and the replacement.
 - Installs still work.
 - No new features, no new tools, no new tests.
 
@@ -116,18 +116,18 @@ A PR updating `status` from `beta` to `active` links to the commit for each chec
 
 | Status | Display |
 | --- | --- |
-| `experimental` | Shown, badged "experimental" |
-| `beta` | Shown, badged "beta" |
-| `active` | Shown, no badge |
-| `maintenance` | Shown, badged "maintenance" |
-| `deprecated` | Shown, badged "deprecated" |
+| `experimental` | Shown, Status column reads "experimental" |
+| `beta` | Shown, Status column reads "beta" |
+| `active` | Shown, Status column reads "active" |
+| `maintenance` | Shown, Status column reads "maintenance" |
+| `deprecated` | Shown, Status column reads "deprecated" |
 | `archived` | Not shown |
 
-Every shown tool has a card from the first load; the status filter narrows the view to one status. It lists only the statuses that at least one tool has.
+Every shown tool has a table row from the first load; the Status column sorts the tools by status (active, beta, experimental, then the rest).
 
 ## Metrics
 
-The aggregate stats (the catalog hero, the `README.md` and `CLAUDE.md` totals, and the GitHub About line) count every tool the catalog shows: every status except `archived`. The same rule decides which repos the fleet About report checks.
+The aggregate stats (the catalog intro, the `README.md` and `CLAUDE.md` totals, and the GitHub About line) count every tool the catalog shows: every status except `archived`. The same rule decides which repos the fleet About report checks.
 
 The fleet drift check (`--all`) covers every status except `deprecated` and `archived`, the tools still receiving changes.
 

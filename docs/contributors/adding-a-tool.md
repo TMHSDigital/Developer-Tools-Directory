@@ -116,7 +116,7 @@ The scaffold already appended an entry for the tool to `registry.json` in Step 1
 }
 ```
 
-`category` picks the catalog filter chip; allowed values are listed in `CATEGORIES` in [`scripts/validate_registry.py`](../../scripts/validate_registry.py), which also enforces the rest of the schema (`python scripts/validate_registry.py`).
+`category` picks the catalog stack link; allowed values are listed in `CATEGORIES` in [`scripts/validate_registry.py`](../../scripts/validate_registry.py), which also enforces the rest of the schema (`python scripts/validate_registry.py`).
 
 The scaffold registered the tool as `experimental`. Move it to `beta` here because it now has a release tag and a deployed docs site; `active` needs `1.0.0` and the graduation checklist in [`standards/lifecycle.md`](../../standards/lifecycle.md). `"language": "Python"` because this example uses the Python MCP server from `--mcp-server`.
 
@@ -129,7 +129,7 @@ python scripts/sync_from_registry.py
 This updates:
 - `README.md` tools table, descriptions, and stats
 - `CLAUDE.md` cataloged tools and totals
-- `docs/index.html` embedded registry, tool cards, filter chips, and stats
+- `docs/index.html` embedded registry, tools table rows, stack links, and counts
 - `docs/search-index.json` (names for the new tool's skills and MCP tools appear after `python site-template/aggregate_search.py --clone`, which also updates the copy embedded in `docs/index.html`, so the sync check stays clean in either order)
 
 Confirm the sync check is clean:
@@ -191,7 +191,7 @@ Copy the printed `gh repo edit ...` command and run it. This updates the directo
 
 ## Step 10: Verify the catalog site
 
-Visit https://tmhsdigital.github.io/Developer-Tools-Directory/ and confirm the new card appears. The Pages deploy runs automatically on merge to `main` when `registry.json`, `docs/`, or `assets/` changes.
+Visit https://tmhsdigital.github.io/Developer-Tools-Directory/ and confirm the new row appears in the tools table. The Pages deploy runs automatically on merge to `main` when `registry.json`, `docs/`, or `assets/` changes.
 
 ## Common mistakes
 

@@ -10,10 +10,13 @@ Regenerated artifacts:
   - docs/index.html embedded JSON (inside <script id="registry-data">)
   - docs/index.html search index  (inside <script id="search-index">)
   - docs/index.html footer version (element id="footerVersion", from VERSION)
-  - docs/index.html standards grid (<div class="standards-grid">, from standards/*.md)
+  - docs/index.html standards list (registry:standards markers, from standards/*.md)
   - docs/index.html standards count (element id="standardsCount")
-  - docs/index.html pre-rendered filter chips, tool cards and hero stats
-                                   (registry:filters / registry:cards markers)
+  - docs/index.html design tokens (editorial-tokens markers, copied from
+                                   site-template/editorial-tokens.css)
+  - docs/index.html pre-rendered stack links, tools table rows (with the
+                                   derived install text) and intro counts
+                                   (registry:stacks / registry:rows markers)
   - docs/search-index.json         (registry-driven; skill/rule/MCP names are
                                     preserved and refreshed out-of-band by
                                     site-template/aggregate_search.py)
@@ -72,9 +75,9 @@ STANDARDS_REPO_BLOB = (
     "https://github.com/TMHSDigital/Developer-Tools-Directory/blob/main/standards"
 )
 
-# The standards grid follows the Quick Reference table in standards/README.md
+# The standards list follows the Quick Reference table in standards/README.md
 # (the authoritative index): its order, titles and summaries (#192). A
-# standards/*.md file missing from that table still gets a card, after the
+# standards/*.md file missing from that table still gets an item, after the
 # listed ones, titled from its H1.
 _QUICK_REF_ROW = re.compile(r"^\|\s*\[([^\]]+)\]\(([\w.-]+)\.md\)\s*\|\s*(.*?)\s*\|\s*$")
 
@@ -126,7 +129,7 @@ def md_cell(value: Any) -> str:
 
 def shown_entries(entries: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """The entries the catalog shows and counts: COUNTED_STATUSES, every
-    status except archived. Tables, cards and totals all use this rule."""
+    status except archived. Tables, rows and totals all use this rule."""
     return [e for e in entries if e.get("status", "active") in COUNTED_STATUSES]
 
 
@@ -237,88 +240,67 @@ def render_embedded_registry(entries: list[dict[str, Any]]) -> str:
     return script_safe_json(entries)
 
 
-# Status filter order: the default status first, then lifecycle order.
-STATUS_ORDER = ("active",) + tuple(s for s in STATUSES if s != "active")
-# Type filter options, in display order.
-TYPE_FILTERS = (("cursor-plugin", "Plugins"), ("mcp-server", "MCP Servers"))
+# Status sort order in the tools table: the most usable statuses first, then
+# lifecycle order.
+_USABLE_FIRST = ("active", "beta", "experimental")
+STATUS_ORDER = _USABLE_FIRST + tuple(s for s in STATUSES if s not in _USABLE_FIRST)
+# Kind column labels.
+KIND_LABEL = {"cursor-plugin": "Plugin", "mcp-server": "MCP server"}
+# Names listed per kind in a row's detail before "+N more".
+DETAIL_LIST_LIMIT = 10
 
 
-def render_filters(entries: list[dict[str, Any]]) -> str:
-    """Filters: a type select, one chip per category in use (in CATEGORIES
-    order), then a status select. Type and category are separate controls so
-    they combine (#319). Generated so a new category or tool can never be
-    left without a filter (DTD#115)."""
+def render_stacks(entries: list[dict[str, Any]]) -> str:
+    """Stack links: All, then one link per category in use (in CATEGORIES
+    order). Generated so a new category or tool can never be left without a
+    link (DTD#115). Plain links (?stack=<slug>), so they are real URLs; the
+    page script filters in place instead of reloading."""
     esc = html.escape
     used = {category_of(e) for e in shown_entries(entries)}
-    chips = [("all", "All")] + [
-        (slug, label) for slug, label in CATEGORIES.items() if slug in used
-    ]
-    lines = ['    <label class="sr-only" for="typeFilter">Filter by type</label>']
-    lines.append('    <select id="typeFilter" class="status-filter">')
-    lines.append('      <option value="all">Any type</option>')
-    for value, label in TYPE_FILTERS:
-        lines.append(f'      <option value="{esc(value)}">{esc(label)}</option>')
-    lines.append("    </select>")
-    for value, label in chips:
-        active = value == "all"
-        lines.append(
-            f'    <button type="button" class="filter-btn{" active" if active else ""}" '
-            f'data-filter="{esc(value)}" aria-pressed="{"true" if active else "false"}">'
-            f"{esc(label)}</button>"
-        )
-    statuses = [
-        s for s in STATUS_ORDER
-        if s in COUNTED_STATUSES and any(e.get("status") == s for e in entries)
-    ]
-    lines.append('    <label class="sr-only" for="statusFilter">Filter by status</label>')
-    lines.append('    <select id="statusFilter" class="status-filter">')
-    lines.append('      <option value="all">Any status</option>')
-    for s in statuses:
-        lines.append(f'      <option value="{esc(s)}">{esc(s.capitalize())}</option>')
-    lines.append("    </select>")
+    lines = ['    <a href="./" data-stack="" aria-current="true">All</a>']
+    for slug, label in CATEGORIES.items():
+        if slug in used:
+            lines.append(f'    <a href="?stack={esc(slug)}" data-stack="{esc(slug)}">{esc(label)}</a>')
     return "\n".join(lines) + "\n"
 
 
-# Link icons for the card footers (static markup; the page script never
-# builds cards, #169).
-_REPO_SVG = (
-    '<svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 '
-    '3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23'
-    '-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87'
-    '.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64'
-    '-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 '
-    '2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 '
-    '8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>'
-)
-_DOCS_SVG = (
-    '<svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M4.72 3.22a.75.75 0 '
-    '011.06 0l3.75 3.75a.75.75 0 010 1.06l-3.75 3.75a.75.75 0 01-1.06-1.06L7.94 8 4.72 4.78a.75.75 0 '
-    '010-1.06z"/><path d="M10.72 3.22a.75.75 0 011.06 0l3.75 3.75a.75.75 0 010 1.06l-3.75 3.75a.75.75 0 '
-    '11-1.06-1.06L13.94 8l-3.22-3.22a.75.75 0 010-1.06z"/></svg>'
-)
-_NPM_SVG = (
-    '<svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M0 0v16h16V0H0zm13 '
-    '13H8V5h2.5v5.5H13V3H3v10h10V0z"/></svg>'
-)
+def mcp_config(npm: str) -> str:
+    """The MCP config block for an npm-published server: ``npx -y <npm>``
+    under a key named after the package (``@tmhs/docker-mcp`` -> docker-mcp)."""
+    key = npm.split("/", 1)[-1]
+    return json.dumps({"mcpServers": {key: {"command": "npx", "args": ["-y", npm]}}}, indent=2)
 
 
-def _card_link(href: str, icon: str, label: str) -> str:
-    return (
-        f'<a class="card-link" href="{href}" target="_blank" rel="noopener">'
-        f'<span aria-hidden="true">{icon}</span>{label}</a>'
-    )
+def install_steps(entry: dict[str, Any]) -> list[tuple[str, str]]:
+    """(label, text) install steps derived from the registry entry (no
+    install field): an npm-published MCP server gets its MCP config; a
+    Cursor plugin is cloned into ~/.cursor/plugins/<slug>, plus the MCP
+    config when it ships an npm companion; anything else is a clone of the
+    repository. The first step is what the row's Copy button copies."""
+    repo_url = f"https://github.com/{entry['repo']}.git"
+    npm = entry.get("npm") or ""
+    steps: list[tuple[str, str]] = []
+    if entry.get("type") == "cursor-plugin":
+        steps.append(("Clone into the Cursor plugins folder",
+                      f"git clone {repo_url} ~/.cursor/plugins/{entry['slug']}"))
+        if npm:
+            steps.append(("Its MCP server: add to .cursor/mcp.json (Cursor) or .mcp.json (Claude Code)",
+                          mcp_config(npm)))
+    elif npm:
+        steps.append(("Add to .cursor/mcp.json (Cursor) or .mcp.json (Claude Code)", mcp_config(npm)))
+    else:
+        steps.append(("Clone the repository", f"git clone {repo_url}"))
+    return steps
 
 
-def card_stat(n: int, one: str, many: str) -> str:
-    """One card stat: singular label for 1, and a thousands separator on
-    every count (#331). The hero numbers stay unformatted: the page script
-    parses them to animate."""
-    label = one if n == 1 else many
-    return f'<span class="card-stat"><strong>{n:,}</strong> {html.escape(label)}</span>'
+def count_label(n: int, one: str, many: str) -> str:
+    """"1 MCP tool", "1,200 rules": singular for 1 and a thousands separator
+    on every count (#331)."""
+    return f"{n:,} {one if n == 1 else many}"
 
 
 def render_deprecation_notice(entry: dict[str, Any], by_slug: dict[Any, dict[str, Any]]) -> str:
-    """The "Use X instead" line on a deprecated card (#361), from the
+    """The "Use X instead" line on a deprecated tool (#361), from the
     entry's optional deprecation object (sunset date, replacement slug)."""
     dep = entry.get("deprecation")
     if entry.get("status") != "deprecated" or not isinstance(dep, dict):
@@ -336,71 +318,120 @@ def render_deprecation_notice(entry: dict[str, Any], by_slug: dict[Any, dict[str
         bits.append(f'Sunset {esc(str(dep["sunset"]))}.')
     if not bits:
         return ""
-    return f'        <p class="card-deprecation">Deprecated. {" ".join(bits)}</p>'
+    return f'<p class="deprecation">Deprecated. {" ".join(bits)}</p>'
 
 
-def render_static_cards(entries: list[dict[str, Any]]) -> str:
-    """The catalog's tool cards. This is the only card renderer: the page
-    script filters these cards in place and never rebuilds them (#169), so
+def _ext_link(href: str, label: str) -> str:
+    return f'<a href="{html.escape(href)}" target="_blank" rel="noopener">{html.escape(label)}</a>'
+
+
+def tool_links(entry: dict[str, Any]) -> list[str]:
+    """Docs, Repository and npm links. Same rule as the README table: no
+    Docs link for a tool that publishes no site."""
+    links = []
+    if entry.get("homepage") and entry.get("pagesType") != "none":
+        links.append(_ext_link(entry["homepage"], "Docs"))
+    links.append(_ext_link(f'https://github.com/{entry["repo"]}', "Repository"))
+    if entry.get("npm"):
+        links.append(_ext_link(f'https://www.npmjs.com/package/{entry["npm"]}', "npm"))
+    return links
+
+
+def _name_lists(entry: dict[str, Any], indexed: dict[str, Any]) -> str:
+    """The skills, MCP tools and rules a tool ships, each linking to its row
+    on the tool's fleet site when that site gives rows ids (#323)."""
+    esc = html.escape
+    home = indexed.get("homepage") or ""
+    anchors = indexed.get("anchors") or {}
+    out = []
+    for field, title in (("skills", "Skills"), ("mcpTools", "MCP tools"), ("rules", "Rules")):
+        names = [str(n) for n in indexed.get(field) or []]
+        if not names:
+            continue
+        ids = anchors.get(field) or []
+        items = []
+        for i, name in enumerate(names[:DETAIL_LIST_LIMIT]):
+            anchor = ids[i] if i < len(ids) else ""
+            if anchor and home.startswith("https://"):
+                items.append(f'<li><a href="{esc(home)}#{esc(anchor)}" target="_blank" rel="noopener">{esc(name)}</a></li>')
+            else:
+                items.append(f"<li>{esc(name)}</li>")
+        more = ""
+        if len(names) > DETAIL_LIST_LIMIT:
+            more = f'<p class="mut">+{len(names) - DETAIL_LIST_LIMIT:,} more</p>'
+        out.append(f'<div><h3>{title} ({len(names):,})</h3><ul>{"".join(items)}</ul>{more}</div>')
+    return "".join(out)
+
+
+def render_tool_rows(
+    entries: list[dict[str, Any]], search_index: "list[dict[str, Any]] | None" = None
+) -> str:
+    """The catalog's tools table body: per shown tool a row and a detail row
+    (install steps with Copy, links, extras, topics, and the skill / MCP tool
+    / rule names). This is the only renderer: the page script sorts, filters
+    and opens these rows in place and never rebuilds them (#169), so
     crawlers, visitors without JavaScript and everyone else see the same
-    markup."""
+    markup. Without JavaScript every detail row is shown."""
     esc = html.escape
     by_slug = {e.get("slug"): e for e in entries}
+    indexed = {i.get("slug"): i for i in (search_index or [])}
     out = []
     for e in shown_entries(entries):  # archived tools are not shown
+        slug = esc(e["slug"])
         status = e.get("status", "active")
-        is_mcp = e["type"] == "mcp-server"
+        kind = KIND_LABEL.get(e["type"], e["type"])
+        counts = {f: int(e.get(f) or 0) for f in ("skills", "rules", "mcpTools")}
+        rank = STATUS_ORDER.index(status) if status in STATUS_ORDER else len(STATUS_ORDER)
         attrs = (
-            f'data-type="{esc(e["type"])}" data-category="{esc(category_of(e))}" '
-            f'data-status="{esc(status)}" data-slug="{esc(e["slug"])}"'
+            f'data-slug="{slug}" data-name="{esc(e["name"])}" data-kind="{esc(kind)}" '
+            f'data-category="{esc(category_of(e))}" data-status="{esc(status)}" data-rank="{rank}" '
+            f'data-skills="{counts["skills"]}" data-rules="{counts["rules"]}" data-mcp="{counts["mcpTools"]}"'
         )
-        # lifecycle.md: a deprecated card is muted.
-        card_class = "tool-card card-deprecated" if status == "deprecated" else "tool-card"
-        parts = [f'      <div class="{card_class}" {attrs}>']
-        badges = [
-            f'<span class="card-badge {"badge-mcp" if is_mcp else "badge-plugin"}">'
-            f'{"MCP Server" if is_mcp else "Plugin"}</span>'
-        ]
-        if status != "active":
-            badges.append(
-                f'<span class="card-badge badge-status badge-status-{esc(status)}">{esc(status)}</span>'
-            )
-        parts.append(
-            f'        <div class="card-header"><span class="card-title">{esc(e["name"])}</span>'
-            f'<div class="card-badges">{"".join(badges)}</div></div>'
+        # lifecycle.md: a deprecated tool is muted.
+        row_class = "row deprecated" if status == "deprecated" else "row"
+        name = esc(e["name"])
+
+        def num(n: int, extra: str = "") -> str:
+            cls = f"num{extra}"
+            return f'<td class="{cls}">{n:,}</td>' if n else f'<td class="{cls} zero"><span class="sr-only">0</span></td>'
+
+        out.append(
+            f'      <tr class="{row_class}" id="tool-{slug}" {attrs}>'
+            f'<td class="name"><button type="button" class="rowbtn" aria-expanded="false" '
+            f'aria-controls="detail-{slug}">{name}</button>'
+            f'<span class="desc">{esc(e.get("description", ""))}</span></td>'
+            f'<td class="hide-s">{esc(kind)}</td>'
+            f'<td class="hide-s st-{esc(status)}">{esc(status)}</td>'
+            + num(counts["skills"]) + num(counts["rules"], " hide-s") + num(counts["mcpTools"])
+            + f'<td class="hide-s inst"><button type="button" class="btn copy" data-copy-slug="{slug}" '
+            f'aria-label="Copy install for {name}">Copy</button></td></tr>'
         )
-        parts.append(f'        <p class="card-description">{esc(e.get("description", ""))}</p>')
+        left = []
         notice = render_deprecation_notice(e, by_slug)
         if notice:
-            parts.append(notice)
-        stats = []
-        for field, one, many in (
-            ("skills", "skill", "skills"), ("rules", "rule", "rules"),
-            ("mcpTools", "MCP tool", "MCP tools"),
-        ):
-            if int(e.get(field) or 0) > 0:
-                stats.append(card_stat(int(e[field]), one, many))
-        for key, value in (e.get("extras") or {}).items():
-            if isinstance(value, int) and not isinstance(value, bool) and value > 0:
-                one = key[:-1] if key.endswith("s") and len(key) > 1 else key
-                stats.append(card_stat(value, one, key))
-        parts.append(f'        <div class="card-stats">{"".join(stats)}</div>')
-        topics = "".join(
-            f'<span class="topic-tag">{esc(t)}</span>' for t in (e.get("topics") or [])[:5]
-        )
-        parts.append(f'        <div class="card-topics">{topics}</div>')
-        links = [_card_link(f'https://github.com/{esc(e["repo"])}', _REPO_SVG, "Repository")]
-        # Same rule as the README table: no Docs link for a tool that
-        # publishes no site.
-        if e.get("homepage") and e.get("pagesType") != "none":
-            links.append(_card_link(esc(e["homepage"]), _DOCS_SVG, "Docs"))
-        if e.get("npm"):
-            links.append(
-                _card_link(f'https://www.npmjs.com/package/{esc(e["npm"])}', _NPM_SVG, "npm")
+            left.append(notice)
+        for label, text in install_steps(e):
+            left.append(
+                f'<div class="step"><p class="lbl">{esc(label)}</p><pre class="cmd">{esc(text)}</pre>'
+                f'<button type="button" class="btn copy">Copy</button></div>'
             )
-        parts.append(f'        <div class="card-links">{"".join(links)}</div>')
-        parts.append("      </div>")
-        out.append("\n".join(parts))
+        left.append(f'<p class="links">{" ".join(tool_links(e))}</p>')
+        extras = [
+            count_label(v, k[:-1] if k.endswith("s") and len(k) > 1 else k, k)
+            for k, v in (e.get("extras") or {}).items()
+            if isinstance(v, int) and not isinstance(v, bool) and v > 0
+        ]
+        if extras:
+            left.append(f'<p class="extras">Also ships {esc(", ".join(extras))}.</p>')
+        topics = "".join(f'<span class="tag">{esc(t)}</span>' for t in e.get("topics") or [])
+        if topics:
+            left.append(f'<p class="tags">{topics}</p>')
+        lists = _name_lists(e, indexed.get(e["slug"], {}))
+        out.append(
+            f'      <tr class="detail" id="detail-{slug}" data-slug="{slug}"><td colspan="7">'
+            f'<div class="dgrid"><div class="dmain">{"".join(left)}</div>'
+            f'<div class="lists">{lists}</div></div></td></tr>'
+        )
     return "\n".join(out) + "\n"
 
 
@@ -458,22 +489,19 @@ def standard_title_desc(slug: str, standards_dir: Path = STANDARDS_DIR) -> tuple
     return title, desc
 
 
-def render_standards_grid(present: list[str], standards_dir: Path = STANDARDS_DIR) -> str:
-    # Titles and descriptions of unmapped standards come from Markdown, so
-    # they are escaped like every other generated value (#186). Escaping also
-    # keeps the grid free of "</div>", which replace_standards_grid relies on.
+def render_standards_list(present: list[str], standards_dir: Path = STANDARDS_DIR) -> str:
+    """One list item per standard, linking to its file. Titles and
+    descriptions of unmapped standards come from Markdown, so they are
+    escaped like every other generated value (#186)."""
     esc = html.escape
-    cards = []
+    items = []
     for slug in ordered_standards(present, standards_dir):
         title, desc = standard_title_desc(slug, standards_dir)
-        cards.append(
-            f'          <a href="{STANDARDS_REPO_BLOB}/{esc(slug)}.md" '
-            f'class="standard-card" target="_blank" rel="noopener">'
-            f"<h3>{esc(title)}</h3><p>{esc(desc)}</p></a>"
+        items.append(
+            f'      <li><a href="{STANDARDS_REPO_BLOB}/{esc(slug)}.md" target="_blank" rel="noopener">'
+            f'{esc(title)}</a><span>{esc(desc)}</span></li>'
         )
-    body = "\n" + "\n".join(cards) + "\n        "
-    assert "</div>" not in body
-    return body
+    return "\n".join(items) + "\n"
 
 
 def read_version(version_path: Path = VERSION_PATH) -> str:
@@ -575,16 +603,6 @@ def replace_element_text_by_id(text: str, elem_id: str, new_text: str, path: Pat
     return pattern.sub(lambda m: m.group(1) + new_text + m.group(3), text, count=1)
 
 
-def replace_standards_grid(text: str, new_body: str, path: Path) -> str:
-    pattern = re.compile(
-        r'(<div class="standards-grid">)(.*?)(</div>)',
-        re.DOTALL,
-    )
-    if not pattern.search(text):
-        raise SystemExit(f'<div class="standards-grid"> not found in {path}')
-    return pattern.sub(lambda m: m.group(1) + new_body + m.group(3), text, count=1)
-
-
 def sync_readme(entries: list[dict[str, Any]], check: bool, root: Path = REPO_ROOT) -> bool:
     readme_path = root / "README.md"
     current = readme_path.read_text(encoding="utf-8")
@@ -639,7 +657,7 @@ def sync_index(entries: list[dict[str, Any]], check: bool, root: Path = REPO_ROO
     docs/search-index.json companion file.
 
     The embedded registry block is always required. The search index, footer
-    version, and standards grid/count are best-effort: each is rewritten only
+    version, and standards list/count are best-effort: each is rewritten only
     when its anchor (and, for the version/standards, its source) is present, so
     a minimal catalog without a VERSION file or standards/ directory is left
     untouched rather than crashing or being blanked."""
@@ -651,6 +669,7 @@ def sync_index(entries: list[dict[str, Any]], check: bool, root: Path = REPO_ROO
     # Search index: reconcile the companion file and mirror it into the inline
     # fallback block. Skip entirely when the catalog has no inline block.
     search_drift = False
+    search_index: "list[dict[str, Any]] | None" = None
     if '<script id="search-index"' in new:
         existing = load_existing_search_index(search_path)
         search_index = build_search_index(entries, existing)
@@ -666,27 +685,40 @@ def sync_index(entries: list[dict[str, Any]], check: bool, root: Path = REPO_ROO
             new, "footerVersion", read_version(version_path), index_path
         )
 
-    # Standards grid and count, sourced from the standards/*.md listing.
+    # Standards list and count, sourced from the standards/*.md listing.
     present = list_standards(root / "standards")
-    if present and 'class="standards-grid"' in new:
-        new = replace_standards_grid(
-            new, render_standards_grid(present, root / "standards"), index_path
+    if present and "<!-- registry:standards:start -->" in new:
+        new = replace_between(
+            new, "<!-- registry:standards:start -->", "<!-- registry:standards:end -->",
+            render_standards_list(present, root / "standards"), index_path,
         )
         if 'id="standardsCount"' in new:
             new = replace_element_text_by_id(
                 new, "standardsCount", str(len(present)), index_path
             )
 
-    # Server-rendered filters, cards, and hero stats (no-JS / crawler view).
-    if "<!-- registry:filters:start -->" in new:
+    # Editorial design tokens, copied from the one source the fleet
+    # template also includes.
+    tokens_path = root / "site-template" / "editorial-tokens.css"
+    if tokens_path.is_file() and "/* editorial-tokens:start */" in new:
         new = replace_between(
-            new, "<!-- registry:filters:start -->", "<!-- registry:filters:end -->",
-            render_filters(entries), index_path,
+            new, "/* editorial-tokens:start */", "/* editorial-tokens:end */",
+            tokens_path.read_text(encoding="utf-8"), index_path,
         )
-    if "<!-- registry:cards:start -->" in new:
+
+    # Server-rendered stack links, tools table and intro counts (no-JS and
+    # crawler view; the page script only sorts and filters them).
+    if "<!-- registry:stacks:start -->" in new:
         new = replace_between(
-            new, "<!-- registry:cards:start -->", "<!-- registry:cards:end -->",
-            render_static_cards(entries), index_path,
+            new, "<!-- registry:stacks:start -->", "<!-- registry:stacks:end -->",
+            render_stacks(entries), index_path,
+        )
+    if "<!-- registry:rows:start -->" in new:
+        if search_index is None:
+            search_index = build_search_index(entries, load_existing_search_index(search_path))
+        new = replace_between(
+            new, "<!-- registry:rows:start -->", "<!-- registry:rows:end -->",
+            render_tool_rows(entries, search_index), index_path,
         )
     stats = aggregate_stats(entries)
     for elem_id, key in (
@@ -694,7 +726,7 @@ def sync_index(entries: list[dict[str, Any]], check: bool, root: Path = REPO_ROO
         ("stat-rules", "rules"), ("stat-mcp", "mcpTools"),
     ):
         if f'id="{elem_id}"' in new:
-            new = replace_element_text_by_id(new, elem_id, str(stats[key]), index_path)
+            new = replace_element_text_by_id(new, elem_id, f"{stats[key]:,}", index_path)
 
     html_drift = write_if_changed(index_path, current, new, check, root)
 
