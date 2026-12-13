@@ -3,6 +3,8 @@ name: Validate
 on:
   pull_request:
     branches: [main]
+    # edited: re-check when the PR title changes (version-bump-check).
+    types: [opened, synchronize, reopened, edited]
   push:
     branches: [main]
   workflow_dispatch: {}
@@ -15,6 +17,7 @@ jobs:
   validate-json:
     name: Validate JSON files
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
 
@@ -29,6 +32,7 @@ jobs:
   validate-plugin-manifest:
     name: Validate plugin manifest
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
 
@@ -67,6 +71,7 @@ jobs:
   validate-content:
     name: Validate content quality
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
 
@@ -111,13 +116,14 @@ jobs:
   validate-counts:
     name: Validate content counts
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
 
       - name: Check content counts match README
         run: |
           python3 << 'PYEOF'
-          import os, sys
+          import os, re, sys
 
           errors = []
 
@@ -132,9 +138,12 @@ jobs:
           ]) if os.path.isdir('rules') else 0
 
           readme = open('README.md').read()
-          if f'{skill_count} skills' not in readme:
+          # Bounded: "12 skills" must not satisfy an expected "2 skills".
+          def has_count(n, noun):
+              return re.search(rf'(?<!\d){n} {noun}\b', readme) is not None
+          if not has_count(skill_count, 'skills'):
               errors.append(f'README skill count mismatch (expected "{skill_count} skills")')
-          if f'{rule_count} rules' not in readme:
+          if not has_count(rule_count, 'rules'):
               errors.append(f'README rule count mismatch (expected "{rule_count} rules")')
 
           if errors:
@@ -148,6 +157,7 @@ jobs:
   validate-version:
     name: Validate version is consistent
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
 
@@ -187,12 +197,16 @@ jobs:
               sys.exit(1)
           print(f'Version {v} is consistent across plugin.json, README, CHANGELOG, CLAUDE.md and ROADMAP.md')
           PYEOF
+{% with manifest='.cursor-plugin/plugin.json' %}
+{% include '_version-bump-check.yml.j2' %}
+{% endwith %}
 {% endif %}
 {% if has_mcp %}
 
   validate-mcp-server:
     name: Validate MCP server
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
 

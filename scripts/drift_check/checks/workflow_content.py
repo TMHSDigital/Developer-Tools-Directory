@@ -88,6 +88,19 @@ def _render_cached(repo_type: str, has_mcp: bool, deployed_service: bool) -> Tup
         )
 
 
+def _scaffold_errors() -> Tuple[type, ...]:
+    """The generator's ScaffoldError (a malformed meta VERSION, for example),
+    or nothing when the scaffold cannot be imported at all (#301)."""
+    scaffold_dir = str(META_ROOT / "scaffold")
+    if scaffold_dir not in sys.path:
+        sys.path.insert(0, scaffold_dir)
+    try:
+        import generator  # type: ignore  # noqa: E402  (needs Jinja2)
+    except ImportError:
+        return ()
+    return (generator.ScaffoldError,)
+
+
 def render_scaffold_workflows(repo_type: str, has_mcp: bool, deployed_service: bool) -> Dict[str, str]:
     return dict(_render_cached(repo_type, has_mcp, deployed_service))
 
@@ -144,6 +157,11 @@ class WorkflowContentCheck:
             return [Finding(
                 repo=snapshot.slug, file=None, check=NAME, severity="info",
                 message=f"skipped: cannot render the scaffold ({exc}); install Jinja2",
+            )]
+        except _scaffold_errors() as exc:
+            return [Finding(
+                repo=snapshot.slug, file=None, check=NAME, severity="info",
+                message=f"skipped: cannot render the scaffold ({exc})",
             )]
 
         out: List[Finding] = []

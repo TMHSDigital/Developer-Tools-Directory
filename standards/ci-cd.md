@@ -129,6 +129,7 @@ Every repo must protect `main` with a GitHub ruleset or classic branch protectio
 - Credential-scanning / safety-scan job
 - `CodeQL` (if the repo includes source code substantive enough to scan)
 - Any repo-specific sync-check or safety-scan jobs
+- `feat/fix commits require a version bump` (recommended; PR-only job the scaffold emits in `validate.yml` for plugins and `ci.yml` for mcp-servers, failing when the title or a commit is `feat:`/`fix:` without `[skip version]` and the manifest version did not change)
 
 Repos using the meta-repo's `VERSION`-file-driven release model additionally require:
 

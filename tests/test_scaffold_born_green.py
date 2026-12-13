@@ -114,8 +114,9 @@ def _standards_version() -> str:
 
 def _meta_version_parts() -> tuple[int, int, int]:
     raw = (REPO_ROOT / "VERSION").read_text(encoding="utf-8").strip()
-    m = re.fullmatch(r"(\d+)\.(\d+)\.(\d+)", raw)
-    assert m, f"VERSION is not X.Y.Z: {raw!r}"
+    # A prerelease or build suffix is allowed; pins use the core (#301).
+    m = re.fullmatch(r"(\d+)\.(\d+)\.(\d+)(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?", raw)
+    assert m, f"VERSION is not semver: {raw!r}"
     return int(m.group(1)), int(m.group(2)), int(m.group(3))
 
 
@@ -577,6 +578,8 @@ def test_generated_validate_workflow_passes_on_render(rendered, label):
     env = {**os.environ, "LC_ALL": "C.UTF-8"}
     ran = 0
     for job_name, job in wf["jobs"].items():
+        if job.get("if") == "github.event_name == 'pull_request'":
+            continue  # PR-only (needs PR refs); covered by test_scaffold_workflow_audit
         for step in job.get("steps") or []:
             script = step.get("run")
             if not script:

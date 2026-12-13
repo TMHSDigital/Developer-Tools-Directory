@@ -110,6 +110,20 @@ def test_missing_jinja2_reports_one_skip():
     assert findings[0].severity == "info" and "skipped" in findings[0].message
 
 
+def test_scaffold_error_reports_one_skip_instead_of_crashing():
+    """#301: a VERSION the generator refuses must not crash drift_check."""
+    pytest.importorskip("jinja2")
+    sys.path.insert(0, str(REPO_ROOT / "scaffold"))
+    import generator  # noqa: E402
+
+    def render(*_args):
+        raise generator.ScaffoldError("VERSION contents 'banana' are not a valid semver string")
+    findings = list(WorkflowContentCheck(render).run(_snap(texts={"release.yml": RELEASE})))
+    assert len(findings) == 1
+    assert findings[0].severity == "info" and "skipped" in findings[0].message
+    assert "banana" in findings[0].message
+
+
 def test_check_is_opt_in():
     edited = {"release.yml": "name: Totally different\n"}
     snap = _snap(texts=edited)
