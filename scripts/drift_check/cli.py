@@ -18,6 +18,11 @@ Invocation::
 ``--fix`` delegates to the stamper scripts that ship in this repo under
 ``scripts/`` (``add_frontmatter.py``, ``add_comment_marker.py``); pass
 ``--fix-scripts`` to use another copy. No git operations, no PRs.
+
+``--fix-workflows`` writes the scaffold render of missing required
+workflows and of workflows that differ from the scaffold, keeping each
+repo's version pins (``fix_workflows.py``). Local clones only: it refuses
+``--remote`` and ``--all``, and the composite action never passes it.
 """
 from __future__ import annotations
 
@@ -53,7 +58,9 @@ from scripts.drift_check.checks import (  # noqa: E402
     WorkflowContentCheck,
 )
 from scripts.drift_check.checks.required_refs import RequiredRefsError, load_required_refs  # noqa: E402
+from scripts.drift_check.checks.workflow_content import _scaffold_errors  # noqa: E402
 from scripts.drift_check.config import ConfigError, load_config  # noqa: E402
+from scripts.drift_check.fix_workflows import fix_workflows  # noqa: E402
 from scripts.drift_check.models import Finding, RepoSnapshot, Version  # noqa: E402
 from scripts.drift_check.report import annotations, gh_summary, issue, json_out, markdown  # noqa: E402
 from scripts.drift_check.semver import parse_version  # noqa: E402
@@ -250,6 +257,16 @@ def build_parser() -> argparse.ArgumentParser:
         "--fix",
         action="store_true",
         help="attempt in-place repair using Phase 1 scripts (local only)",
+    )
+    p.add_argument(
+        "--fix-workflows",
+        action="store_true",
+        help=(
+            "write the scaffold render of missing required workflows and of "
+            "workflows that differ from the scaffold, keeping each repo's "
+            "uses: pins and meta-repo-ref values (--local only; prints what "
+            "it wrote; never commits: review the diff and commit yourself)"
+        ),
     )
     p.add_argument(
         "--fix-scripts",
@@ -507,6 +524,16 @@ def _main(args: argparse.Namespace) -> int:
     meta_repo_path = args.meta_repo.resolve() if args.meta_repo else repo_root
     gh_token = _resolve_gh_token(args.gh_token)
 
+    if args.fix_workflows and (args.remote or args.all):
+        # A remote snapshot is a throwaway sparse clone: writing into it
+        # would change nothing, and --fix-workflows is a local tool (#322).
+        print(
+            "error: --fix-workflows works on --local clones only; "
+            "it refuses --remote and --all",
+            file=sys.stderr,
+        )
+        return 2
+
     remote_slugs: List[str] = list(args.remote)
     if args.all:
         remote_slugs.extend(_expand_all_repos(meta_repo_path))
@@ -554,22 +581,25 @@ def _main(args: argparse.Namespace) -> int:
         snapshots, workflow_content=args.workflow_content, placeholders=args.placeholders
     )
 
+    touched = 0
     if args.fix:
-        touched = _apply_fixes_live(
+        touched += _apply_fixes_live(
             snapshots=snapshots,
             local_paths=local_paths,
             findings=findings,
             scripts_dir=args.fix_scripts,
             meta_version=meta_version,
         )
-        if touched:
-            snapshot_failures = []
-            snapshots = build(snapshot_failures)
-            findings = snapshot_failures + _run_checks(
-                snapshots,
-                workflow_content=args.workflow_content,
-                placeholders=args.placeholders,
-            )
+    if args.fix_workflows:
+        touched += _apply_workflow_fixes(snapshots, local_paths)
+    if touched:
+        snapshot_failures = []
+        snapshots = build(snapshot_failures)
+        findings = snapshot_failures + _run_checks(
+            snapshots,
+            workflow_content=args.workflow_content,
+            placeholders=args.placeholders,
+        )
 
     # The sticky upsert runs before the reports are written so its result
     # can go into the JSON report, which the composite action reads instead
@@ -778,6 +808,30 @@ def _apply_fixes_live(
                 file=sys.stderr,
             )
     return touched
+
+
+def _apply_workflow_fixes(
+    snapshots: Sequence[RepoSnapshot], local_paths: Sequence[Path]
+) -> int:
+    """Run ``--fix-workflows`` on the local snapshots (the first
+    ``len(local_paths)``; remote runs are refused earlier) and print one
+    summary line per file to stderr, so a stdout report stays parseable.
+    Returns the number of files written. A scaffold that cannot be
+    rendered is a tool error (exit 2)."""
+    try:
+        fixes = fix_workflows(snapshots[: len(local_paths)], local_paths)
+    except (ImportError, *_scaffold_errors()) as exc:
+        print(f"error: --fix-workflows cannot render the scaffold: {exc}", file=sys.stderr)
+        raise SystemExit(2)
+    for fix in fixes:
+        print(f"fix-workflows: {fix.describe()}", file=sys.stderr)
+    written = sum(1 for f in fixes if f.action in ("created", "rewritten"))
+    print(
+        f"fix-workflows: {written} file(s) written; nothing was committed, "
+        "review the diff and commit it yourself",
+        file=sys.stderr,
+    )
+    return written
 
 
 if __name__ == "__main__":
