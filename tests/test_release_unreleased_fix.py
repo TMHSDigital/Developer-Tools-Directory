@@ -29,8 +29,8 @@ def _run(tmp_path: Path, after_tag: list[str]) -> tuple[int, str]:
     """Tag v1.21.0 with VERSION 1.21.0, add commits with the given messages
     (VERSION unchanged), then run the check on HEAD."""
     bash = shutil.which("bash")
-    if not bash:
-        pytest.skip("bash needed")
+    if not bash or not shutil.which("python3"):
+        pytest.skip("bash and python3 needed")
     repo = tmp_path / "repo"
     repo.mkdir()
     _git(repo, "init", "-q")
@@ -42,7 +42,7 @@ def _run(tmp_path: Path, after_tag: list[str]) -> tuple[int, str]:
         _git(repo, "commit", "-q", "--allow-empty", "-m", message)
     out = tmp_path / "out.txt"
     out.write_text("", encoding="utf-8")
-    env = git_env(GITHUB_OUTPUT=str(out))
+    env = git_env(GITHUB_OUTPUT=str(out), GITHUB_WORKSPACE=str(REPO_ROOT))
     proc = subprocess.run([bash, "-c", SCRIPT], cwd=repo, env=env, capture_output=True, text=True)
     return proc.returncode, proc.stdout + proc.stderr
 

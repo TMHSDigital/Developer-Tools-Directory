@@ -268,7 +268,8 @@ def _render_repo(output_dir: Path, ctx: dict, *, verbose: bool) -> None:
 
     # Workflows: type-specific set matching standards/drift-checker.config.json
     # plus the two optional-for-both workflows (pages, label-sync). mcp-server
-    # repos do NOT get cursor-plugin-specific validate.yml / release.yml.
+    # repos do NOT get the cursor-plugin-specific validate.yml. release.yml
+    # comes from one template for every type (#318).
     if repo_type == "mcp-server":
         if ctx.get("deployed_service"):
             write_file(
@@ -280,12 +281,11 @@ def _render_repo(output_dir: Path, ctx: dict, *, verbose: bool) -> None:
         else:
             write_file(output_dir, ".github/workflows/publish.yml", render_template(env, "publish.yml.j2", ctx), verbose=verbose)
         write_file(output_dir, ".github/workflows/ci.yml", render_template(env, "ci.yml.j2", ctx), verbose=verbose)
-        write_file(output_dir, ".github/workflows/release.yml", render_template(env, "release.mcp.yml.j2", ctx), verbose=verbose)
         write_file(output_dir, ".github/workflows/pages.yml", render_template(env, "pages.mcp.yml.j2", ctx), verbose=verbose)
     else:
         write_file(output_dir, ".github/workflows/validate.yml", render_template(env, "validate.yml.j2", ctx), verbose=verbose)
-        write_file(output_dir, ".github/workflows/release.yml", render_template(env, "release.yml.j2", ctx), verbose=verbose)
         write_file(output_dir, ".github/workflows/pages.yml", render_template(env, "pages.yml.j2", ctx), verbose=verbose)
+    write_file(output_dir, ".github/workflows/release.yml", render_template(env, "release.yml.j2", ctx), verbose=verbose)
     write_file(output_dir, ".github/workflows/stale.yml", render_template(env, "stale.yml.j2", ctx), verbose=verbose)
     write_file(output_dir, ".github/workflows/drift-check.yml", render_template(env, "drift-check.yml.j2", ctx), verbose=verbose)
     write_file(output_dir, ".github/workflows/label-sync.yml", render_template(env, "label-sync.yml.j2", ctx), verbose=verbose)
