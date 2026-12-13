@@ -64,11 +64,12 @@ console.log(JSON.stringify([
 
 
 def test_empty_state_and_reset():
-    """#196: an empty result says so and offers a reset of search, category
-    and status. The reset button is not a filter chip."""
+    """#196: an empty result says so, points at Build a tool, and offers a
+    reset of the search and the stack."""
     html = (REPO_ROOT / "docs" / "index.html").read_text(encoding="utf-8")
     assert '<div class="empty-state" id="emptyState" hidden>' in html
-    assert '<button type="button" class="reset-btn" id="resetFilters">' in html
+    assert 'Nothing in the fleet does that yet. <a href="#build">Build it</a>.' in html
+    assert '<button type="button" class="btn" id="resetFilters">' in html
     js = _inline_scripts()
-    assert "empty.hidden=shown!==0" in js
-    assert "state={q:'',type:'all',cat:'all',status:'all'};input.value='';apply()" in js
+    assert "empty.hidden=shown.length!==0" in js
+    assert "state.q='';state.stack='';state.view='caps';input.value='';apply();input.focus()" in js

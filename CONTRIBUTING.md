@@ -131,7 +131,7 @@ Optional fields:
 
 | Field | Type | Constraints |
 |-------|------|-------------|
-| `category` | string | Catalog filter chip; one of the `CATEGORIES` keys in `scripts/validate_registry.py` (default `developer-tooling`) |
+| `category` | string | Catalog stack link; one of the `CATEGORIES` keys in `scripts/validate_registry.py` (default `developer-tooling`) |
 | `npm` | string | Package name in the `@tmhs/` scope. Required for `mcp-server` entries, except `experimental` ones and the `deployed-service` archetype |
 | `archetype` | string | `deployed-service`: an mcp-server with no npm package; must omit `npm` |
 
@@ -262,8 +262,8 @@ Templates use Jinja2. Available context variables:
 
 The catalog site lives in `docs/` and is vanilla HTML/CSS/JS with zero dependencies.
 
-- `docs/index.html` - the whole site: markup, inline CSS, and inline JS (search, filters, URL state)
-- Generated regions (tool cards, filter chips, hero stats, embedded registry and search JSON) come from `scripts/sync_from_registry.py`; do not edit them by hand
+- `docs/index.html` - the whole site: markup, inline CSS, and inline JS (sorting, search and capability view, stack links, URL state)
+- Generated regions (tools table rows, stack links, intro counts, standards list, design tokens, embedded registry and search JSON) come from `scripts/sync_from_registry.py`; do not edit them by hand
 
 The `pages.yml` workflow copies `registry.json` and `assets/` into `docs/` at deploy time, so you don't need to manually copy files.
 
@@ -380,7 +380,7 @@ Before submitting a PR, verify:
 All PRs must pass these 8 required status checks (enforced by the `main protection` ruleset, not just advisory):
 
 - `Validate registry.json` - JSON schema and required fields
-- `Validate docs site` - `scripts/check_docs_site.py`: the catalog page parses, has its required elements and valid embedded JSON, renders one card per shown tool, loads nothing from another origin, and its inline scripts pass `node --check`
+- `Validate docs site` - `scripts/check_docs_site.py`: the catalog page parses, has its required elements and valid embedded JSON, renders one row and detail row per shown tool, loads nothing from another origin, and its inline scripts pass `node --check`
 - `Validate scaffold` - Python syntax and scaffold dry-run
 - `Registry sync check` - `scripts/sync_from_registry.py --check` exits 0
 - `Public-repo safety scan` - no leaked emails, drive paths, unsafe DOM sinks, or committed secrets

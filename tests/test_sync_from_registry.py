@@ -146,15 +146,15 @@ def test_writes_lf_only(catalog):
 
 INDEX_WITH_MARKERS = """<!doctype html>
 <html><body>
-<div class="stat-value" id="stat-repos">0</div>
-<div id="filters">
-<!-- registry:filters:start -->
-<!-- registry:filters:end -->
-</div>
-<div id="card-grid">
-<!-- registry:cards:start -->
-<!-- registry:cards:end -->
-</div>
+<p><span id="stat-repos">0</span> tools</p>
+<nav id="stacks">
+<!-- registry:stacks:start -->
+<!-- registry:stacks:end -->
+</nav>
+<table><tbody id="toolRows">
+<!-- registry:rows:start -->
+<!-- registry:rows:end -->
+</tbody></table>
 <script id="registry-data" type="application/json">
 []
 </script>
@@ -162,7 +162,7 @@ INDEX_WITH_MARKERS = """<!doctype html>
 """
 
 
-def test_static_cards_filters_and_stats_render(catalog):
+def test_static_rows_stacks_and_stats_render(catalog):
     root = catalog([
         _entry(category="game-dev", description="Tools & <tricks>"),
         _entry(name="Other", repo="TMHSDigital/Other", slug="other",
@@ -173,14 +173,15 @@ def test_static_cards_filters_and_stats_render(catalog):
     sync.sync_all(root=root, check=False)
     page = (root / "docs" / "index.html").read_text(encoding="utf-8")
 
-    assert page.count('class="tool-card"') == 2
+    assert page.count('<tr class="row"') == 2 and page.count('<tr class="detail"') == 2
     assert "Tools &amp; &lt;tricks&gt;" in page
     assert 'data-category="game-dev"' in page
-    assert 'data-filter="game-dev"' in page and 'data-filter="ai"' in page
-    # Categories not in use get no chip.
-    assert 'data-filter="fintech"' not in page
-    assert '<option value="experimental">' in page
+    assert 'data-stack="game-dev"' in page and 'data-stack="ai"' in page
+    # Categories not in use get no stack link.
+    assert 'data-stack="fintech"' not in page
+    assert 'class="hide-s st-experimental">experimental<' in page
     assert 'id="stat-repos">2<' in page
+    assert "npx" in page and "~/.cursor/plugins/sample-tools" in page
     assert "https://www.npmjs.com/package/@tmhs/other" in page
     assert sync.sync_all(root=root, check=True) is False
 
@@ -194,25 +195,24 @@ def test_crawler_files_managed_when_present(catalog):
     assert not (root / "docs" / "sitemap.xml").exists()
 
 
-def test_card_stats_singular_and_separators():
-    """#331: "1 MCP tool", and every count gets a thousands separator."""
-    cards = sync.render_static_cards([
-        _entry(skills=1, rules=1200, mcpTools=1, extras={"natives": 12000, "events": 1}),
+def test_counts_singular_and_separators():
+    """#331: "1 event", and every count gets a thousands separator."""
+    rows = sync.render_tool_rows([
+        _entry(skills=1, rules=1200, mcpTools=0, extras={"natives": 12000, "events": 1}),
     ])
-    assert "<strong>1</strong> skill<" in cards
-    assert "<strong>1,200</strong> rules<" in cards
-    assert "<strong>1</strong> MCP tool<" in cards
-    assert "<strong>12,000</strong> natives<" in cards
-    assert "<strong>1</strong> event<" in cards
-    assert "MCP tools<" not in cards
+    assert '<td class="num">1</td>' in rows
+    assert '<td class="num hide-s">1,200</td>' in rows
+    assert '<td class="num zero"><span class="sr-only">0</span></td>' in rows
+    assert "Also ships 12,000 natives, 1 event." in rows
+    assert sync.count_label(1, "MCP tool", "MCP tools") == "1 MCP tool"
 
 
 def test_missing_category_is_the_default():
     """#340: an entry without category filters as developer-tooling."""
     entry = _entry()
     entry.pop("category", None)
-    assert 'data-category="developer-tooling"' in sync.render_static_cards([entry])
-    assert 'data-filter="developer-tooling"' in sync.render_filters([entry])
+    assert 'data-category="developer-tooling"' in sync.render_tool_rows([entry])
+    assert 'data-stack="developer-tooling"' in sync.render_stacks([entry])
 
 
 def test_markdown_tables_skip_archived_and_escape_pipes():
@@ -229,23 +229,24 @@ def test_markdown_tables_skip_archived_and_escape_pipes():
         assert len(table.strip().splitlines()) == 3
 
 
-def test_type_filter_is_separate_from_categories():
-    """#319: type is its own control, so it combines with a category."""
-    out = sync.render_filters([_entry(category="ai")])
-    assert '<select id="typeFilter"' in out
-    assert '<option value="mcp-server">MCP Servers</option>' in out
-    assert 'data-filter="mcp-server"' not in out and 'data-filter="ai"' in out
+def test_stacks_are_categories_and_kind_is_a_column():
+    """#319: the type is not a stack; it is the sortable Kind column."""
+    out = sync.render_stacks([_entry(category="ai")])
+    assert 'href="?stack=ai"' in out and 'data-stack="mcp-server"' not in out
+    assert out.splitlines()[0].strip() == '<a href="./" data-stack="" aria-current="true">All</a>'
+    rows = sync.render_tool_rows([_entry(type="mcp-server")])
+    assert 'data-kind="MCP server"' in rows
 
 
-def test_deprecated_card_is_muted_and_names_the_replacement():
-    """#361: a deprecated card is muted and says what to use instead."""
+def test_deprecated_row_is_muted_and_names_the_replacement():
+    """#361: a deprecated row is muted and says what to use instead."""
     old = _entry(status="deprecated",
                  deprecation={"sunset": "2027-06-30", "replacement": "new-tools"})
     new = _entry(name="New <Tools>", slug="new-tools", repo="TMHSDigital/New-Tools",
                  homepage="https://tmhsdigital.github.io/New-Tools/")
-    cards = sync.render_static_cards([old, new])
-    assert cards.count('class="tool-card card-deprecated"') == 1
+    rows = sync.render_tool_rows([old, new])
+    assert rows.count('<tr class="row deprecated"') == 1
     assert ('Use <a href="https://tmhsdigital.github.io/New-Tools/" target="_blank" '
-            'rel="noopener">New &lt;Tools&gt;</a> instead.') in cards
-    assert "Sunset 2027-06-30." in cards
-    assert "card-deprecation" not in sync.render_static_cards([new])
+            'rel="noopener">New &lt;Tools&gt;</a> instead.') in rows
+    assert "Sunset 2027-06-30." in rows
+    assert 'class="deprecation"' not in sync.render_tool_rows([new])

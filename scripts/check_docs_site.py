@@ -4,7 +4,8 @@ site" CI job (#184). Before this the job only checked that docs/index.html
 existed.
 
 Checks that the page parses, carries the elements its script and the sync
-need, embeds JSON that parses, renders one card per shown tool, loads nothing
+need, embeds JSON that parses, renders one table row (and one detail row with
+an install step) per shown tool, loads nothing
 from another origin (no CDN), references only files that exist in the repo's
 assets/ (copied into the site at deploy), and that its inline scripts are valid
 JavaScript (``node --check``; required in CI with ``--require-node``).
@@ -30,9 +31,10 @@ if str(REPO_ROOT) not in sys.path:
 from scripts.validate_registry import COUNTED_STATUSES  # noqa: E402
 
 REQUIRED_IDS = (
-    "card-grid", "registry-data", "search-index", "toolSearch", "searchMeta",
-    "statusFilter", "typeFilter", "stat-repos", "stat-skills", "stat-rules", "stat-mcp",
-    "emptyState", "resetFilters",
+    "toolsTable", "toolRows", "registry-data", "search-index", "toolSearch", "searchMeta",
+    "stacks", "viewTabs", "capsView", "toolsView", "stat-repos", "stat-skills", "stat-rules",
+    "stat-mcp", "emptyState", "resetFilters", "build", "standards", "standardsCount",
+    "footerVersion", "buildDate", "themeToggle",
 )
 REQUIRED_FILES = (
     "docs/search-index.json", "docs/robots.txt", "docs/sitemap.xml",
@@ -59,7 +61,9 @@ class _Page(HTMLParser):
         self.ids: set[str] = set()
         self.json_blocks: dict[str, str] = {}
         self.inline_scripts: list[str] = []
-        self.cards = 0
+        self.rows = 0
+        self.details = 0
+        self.steps = 0
         self.external: list[str] = []
         self.assets: list[str] = []
         self._script: "tuple[str | None, bool] | None" = None
@@ -69,8 +73,13 @@ class _Page(HTMLParser):
         a = dict(attrs)
         if a.get("id"):
             self.ids.add(a["id"])
-        if "tool-card" in (a.get("class") or "").split():
-            self.cards += 1
+        classes = (a.get("class") or "").split()
+        if tag == "tr" and "row" in classes:
+            self.rows += 1
+        if tag == "tr" and "detail" in classes:
+            self.details += 1
+        if tag == "pre" and "cmd" in classes:
+            self.steps += 1
         for name, value in attrs:
             if name in _ASSET_ATTRS and value:
                 rel = value[len(SITE_URL):] if value.startswith(SITE_URL) else value
@@ -138,8 +147,14 @@ def check(root: Path, require_node: bool = False) -> list[str]:
     if isinstance(registry, list):
         shown = sum(1 for e in registry if isinstance(e, dict)
                     and e.get("status", "active") in COUNTED_STATUSES)
-        if page.cards != shown:
-            errors.append(f"docs/index.html renders {page.cards} tool cards for {shown} shown tools")
+        if page.rows != shown:
+            errors.append(f"docs/index.html renders {page.rows} tool rows for {shown} shown tools")
+        if page.details != shown:
+            errors.append(f"docs/index.html renders {page.details} detail rows for {shown} shown tools")
+        # Every detail row has at least one install step; the scaffold
+        # command in Build a tool is one more.
+        if page.steps < shown + 1:
+            errors.append(f"docs/index.html renders {page.steps} install commands for {shown} shown tools")
 
     for ref in page.external:
         errors.append(f"docs/index.html loads a resource from another origin: {ref}")

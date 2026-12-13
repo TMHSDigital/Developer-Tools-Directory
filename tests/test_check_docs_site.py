@@ -34,7 +34,8 @@ def test_real_site_passes():
     ('<link rel="canonical"', '<link rel="stylesheet" href="//cdn.example.invalid/x.css" /><link rel="canonical"', "another origin"),
     ('id="toolSearch"', 'id="toolSearchX"', 'id="toolSearch"'),
     ('<script id="search-index" type="application/json">', '<script id="search-index" type="application/json">{', "not valid JSON"),
-    ('class="tool-card"', 'class="tool-card-x"', "tool cards"),
+    ('<tr class="row"', '<tr class="row-x"', "tool rows"),
+    ('<tr class="detail"', '<tr class="detail-x"', "detail rows"),
 ])
 def test_structural_faults_are_caught(tmp_path, old, new, needle):
     root = _copy(tmp_path)
@@ -59,10 +60,10 @@ def test_inline_script_syntax_error_is_caught(tmp_path):
 def test_page_references_assets():
     page = cds._Page()
     page.feed((REPO_ROOT / "docs" / "index.html").read_text(encoding="utf-8"))
-    assert {"assets/logo-hero.webp", "assets/favicon-32.png", "assets/logo.png"} <= set(page.assets)
+    assert {"assets/favicon-32.png", "assets/logo.png"} <= set(page.assets)
 
 
-@pytest.mark.parametrize("asset", ["logo-hero.webp", "favicon-32.png", "logo.png"])
+@pytest.mark.parametrize("asset", ["favicon-32.png", "logo.png"])
 def test_missing_referenced_asset_is_caught(tmp_path, asset):
     """#288: pages.yml copies assets/ at deploy; a renamed or removed asset
     must fail the check instead of shipping a broken image."""

@@ -13,7 +13,7 @@ This is a **meta-repository** -- it does not contain a Cursor plugin or MCP serv
 - **`scaffold/`** -- Python repo generator (`create-tool.py`) with Jinja2 templates that produce a fully standards-compliant new tool repo.
 - **`scripts/`** -- automation utilities. `sync_from_registry.py` regenerates all derived artifacts from `registry.json`.
 - **`site-template/`** -- shared GitHub Pages build system for tool repos. `build_site.py` reads `.cursor-plugin/plugin.json`, `site.json`, `skills/`, `rules/`, and `mcp-tools.json` from a tool repo and renders `docs/index.html` via `template.html.j2`. Self-hosts Inter and JetBrains Mono fonts. Tool repos clone this directory in CI and run the build script at deploy time.
-- **`docs/`** -- static GitHub Pages catalog site (vanilla HTML/CSS/JS, no build step). Embeds the registry, pre-rendered cards and the search index; fetches nothing at runtime.
+- **`docs/`** -- static GitHub Pages catalog site (vanilla HTML/CSS/JS, no build step). Embeds the registry, the pre-rendered tools table and the search index; fetches nothing at runtime.
 - **`assets/`** -- logo image.
 - **`.github/workflows/`** -- CI/CD for this repo. See [`.github/workflows/README.md`](.github/workflows/README.md) for the action-pinning convention and the full list.
 
@@ -51,7 +51,7 @@ Every PR must pass these 8 checks before it can be merged:
 
 Jobs:
 - `validate-registry`: `registry.json` is valid JSON and passes `scripts/validate_registry.py`
-- `validate-docs`: `scripts/check_docs_site.py` checks `docs/index.html` (required elements, embedded JSON, one card per shown tool, no cross-origin resources, `node --check` on the inline scripts)
+- `validate-docs`: `scripts/check_docs_site.py` checks `docs/index.html` (required elements, embedded JSON, one row and detail row per shown tool, no cross-origin resources, `node --check` on the inline scripts)
 - `validate-scaffold`: the scaffold compiles, renders both repo types with `--no-register`, and the output passes born-green checks (including a real build of the generated mcp-server)
 - `sync-check`: `python scripts/sync_from_registry.py --check`
 - `safety-scan`: business email, local paths in tracked files, unsafe DOM sinks, credential file names, and a gitleaks content scan
@@ -142,7 +142,7 @@ Array of tool objects. Required fields per entry:
 | `mcpTools` | int | Number of MCP tools |
 | `extras` | object | Optional extra counts (snippets, templates, natives, events) |
 | `npm` | string | Optional. npm package name in the `@tmhs/` scope; required for mcp-server entries except experimental ones and the deployed-service archetype |
-| `category` | string | Optional. Catalog filter chip; one of the `CATEGORIES` keys in `scripts/validate_registry.py` |
+| `category` | string | Optional. Catalog stack link; one of the `CATEGORIES` keys in `scripts/validate_registry.py` |
 | `archetype` | string | Optional. `deployed-service` for an mcp-server with no npm package (must omit `npm`) |
 | `topics` | string[] | Discovery tags |
 | `status` | string | `experimental`, `beta`, `active`, `maintenance`, `deprecated`, or `archived` (see [`standards/lifecycle.md`](standards/lifecycle.md)) |
@@ -165,7 +165,7 @@ Pure-stdlib Python script that regenerates every derived artifact from `registry
 - `README.md` tool descriptions (between `<!-- registry:descriptions:start -->` / `<!-- registry:descriptions:end -->`)
 - `README.md` aggregate stats (between `<!-- registry:stats:start -->` / `<!-- registry:stats:end -->`)
 - `CLAUDE.md` cataloged tools and totals (same markers)
-- `docs/index.html`: embedded registry JSON, pre-rendered cards, filter chips and hero stats, the embedded search index, footer version, and the standards grid
+- `docs/index.html`: embedded registry JSON, pre-rendered tools table rows (with derived install text), stack links and intro counts, the embedded search index, footer version, the standards list, and the Editorial tokens copied from `site-template/editorial-tokens.css`
 - `docs/search-index.json`, `docs/robots.txt`, `docs/sitemap.xml`
 
 Modes:
@@ -260,8 +260,8 @@ Pure documentation -- no code. Each file documents a convention derived from ana
 ## When editing docs/ (catalog site)
 
 - `docs/index.html` is the single-page catalog site. It embeds a copy of `registry.json` inside a `<script type="application/json" id="registry-data">` tag; the page reads only that embedded copy and never fetches `registry.json`.
-- All CSS and JS are inline in `docs/index.html`; there is no separate stylesheet or script file. The inline script fetches nothing: it adds search, category and status filters, and URL state on top of the cards and stats that `sync_from_registry.py` pre-renders, using the embedded search index.
-- Never edit the generated regions by hand (`registry:cards`, `registry:filters`, the embedded JSON blocks, hero stats); change `registry.json` and run `python scripts/sync_from_registry.py`.
+- All CSS and JS are inline in `docs/index.html`; there is no separate stylesheet or script file. The inline script fetches nothing: it adds sorting, search with the capability view, stack filtering, row detail, copy buttons and URL state on top of the table that `sync_from_registry.py` pre-renders, using the embedded search index.
+- Never edit the generated regions by hand (`registry:rows`, `registry:stacks`, `registry:standards`, `editorial-tokens`, the embedded JSON blocks, intro counts); change `registry.json` and run `python scripts/sync_from_registry.py`.
 - **No external CDN dependencies.** The site must work fully offline except for badge images. No jQuery, no Bootstrap, no Google Fonts.
 - The `pages.yml` workflow copies `registry.json` and `assets/` into `docs/` at deploy time (the published `registry.json` is for other consumers; the page does not load it). You do not need to manually place these files in `docs/`.
 - When testing locally, open `docs/index.html` directly in a browser. All its data is embedded, so it behaves the same from disk as on GitHub Pages.
