@@ -15,6 +15,8 @@ from pathlib import Path
 
 from jinja2 import Environment, FileSystemLoader
 
+from frontmatter_split import split_frontmatter
+
 
 class InputError(ValueError):
     """A repo input file could not be read or parsed. The message names the
@@ -52,28 +54,22 @@ def truncate(text: str, limit: int = DESCRIPTION_LIMIT) -> str:
 
 
 def parse_frontmatter(text: str) -> tuple[dict[str, str], str]:
-    """Extract YAML frontmatter and return (metadata_dict, body_after_frontmatter)."""
-    lines = text.splitlines(keepends=True)
-    if not lines or lines[0].strip() != "---":
-        return {}, text
+    """Extract YAML frontmatter and return (metadata_dict, body_after_frontmatter).
 
-    end_idx = None
-    for i, line in enumerate(lines[1:], start=1):
-        if line.strip() == "---":
-            end_idx = i
-            break
-
-    if end_idx is None:
+    Splitting follows ``frontmatter_split.split_frontmatter`` (#317): an
+    unclosed block is not frontmatter, so the whole text is the body.
+    """
+    fm = split_frontmatter(text)
+    if fm is None:
         return {}, text
 
     meta: dict[str, str] = {}
-    for line in lines[1:end_idx]:
+    for line in fm.lines:
         if ":" in line and not line.strip().startswith("-"):
             key, _, val = line.partition(":")
             meta[key.strip().lower()] = val.strip()
 
-    body = "".join(lines[end_idx + 1:])
-    return meta, body
+    return meta, fm.body
 
 
 def _extract_tools_from_frontmatter(lines: list[str]) -> list[str]:
@@ -143,8 +139,8 @@ def parse_skills(repo_root: Path) -> list[dict]:
                     name = re.sub(r"^#+\s*", "", stripped)
                     break
 
-        fm_lines = text.splitlines()
-        tools = _extract_tools_from_frontmatter(fm_lines)
+        fm = split_frontmatter(text)
+        tools = _extract_tools_from_frontmatter(fm.lines if fm else [])
         triggers = _extract_trigger_section(body)
 
         results.append({

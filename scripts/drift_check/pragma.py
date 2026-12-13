@@ -40,7 +40,7 @@ import re
 from pathlib import Path
 from typing import List, Optional, Sequence
 
-from .signals import _classify_by_name  # reuse path -> format classifier
+from .signals import _classify_by_name, split_frontmatter  # reuse path -> format classifier
 from .models import Pragma
 
 
@@ -48,7 +48,6 @@ _HTML_PRAGMA_RE = re.compile(
     rb"<!--\s*drift-ignore\s*:\s*(?P<body>.+?)\s*-->", re.DOTALL
 )
 _REASON_RE = re.compile(r'reason\s*=\s*"([^"]*)"')
-_YAML_FENCE_RE = re.compile(rb"^---\s*$")
 
 
 def extract_pragmas(path: Path, content: bytes) -> Sequence[Pragma]:
@@ -118,20 +117,14 @@ def _extract_yaml_pragmas(content: bytes) -> Sequence[Pragma]:
     """Parse the ``drift-ignore:`` field inside the first YAML frontmatter
     block. Accepts short and long forms. Degrades to ``()`` on anything
     unexpected."""
-    # Strip a leading BOM like detect_signal does, so a drift-ignore in a
-    # BOM-prefixed SKILL.md is honored (#155).
-    if content.startswith(b"\xef\xbb\xbf"):
-        content = content[3:]
-    lines = content.replace(b"\r\n", b"\n").split(b"\n")
-    if not lines or not _YAML_FENCE_RE.match(lines[0]):
+    # Same block as detect_signal (#155, #317): BOM ignored, and an
+    # unclosed block runs to EOF.
+    fm = split_frontmatter(content, allow_unclosed=True)
+    if fm is None:
         return ()
-    close_idx = None
-    for i in range(1, len(lines)):
-        if _YAML_FENCE_RE.match(lines[i]):
-            close_idx = i
-            break
-    if close_idx is None:
-        close_idx = len(lines)
+    # Index 0 stands for the opening fence so indexes match file lines - 1.
+    lines = [b"---"] + fm.lines
+    close_idx = len(lines)
 
     i = 1
     while i < close_idx:
