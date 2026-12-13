@@ -387,6 +387,19 @@ def assign_anchors(skills: list[dict], rules: list[dict], mcp_tools: list[dict])
             item["anchor"] = anchor
 
 
+_HEX_COLOR = re.compile(r"#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})")
+
+
+def link_accent(site: dict) -> str | None:
+    """The site.json ``accent`` as a link tint, or None for the Editorial
+    default. Only a hex color is accepted: the value lands in a <style>
+    block, where autoescaping does not stop CSS injection."""
+    value = site.get("accent") if isinstance(site, dict) else None
+    if isinstance(value, str) and _HEX_COLOR.fullmatch(value.strip()):
+        return value.strip()
+    return None
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
@@ -430,6 +443,7 @@ def main():
     context = {
         "plugin": plugin,
         "site": site,
+        "link_accent": link_accent(site),
         "skills": skills,
         "skill_count": len(skills),
         "rules": rules,
