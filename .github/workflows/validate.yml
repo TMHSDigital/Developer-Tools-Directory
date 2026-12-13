@@ -359,55 +359,15 @@ jobs:
         run: |
           set -euo pipefail
 
-          # DTD#24: field separator must NOT be NUL (\x00). Bash command
-          # substitution silently strips NUL bytes (with a warning to
-          # stderr that nothing inspects), gluing SHA+SUBJECT+BODY into
-          # one field and breaking the awk parse downstream. Use \x1f
-          # (Unit Separator) which preserves cleanly through bash. The
-          # record separator (\x1e Record Separator) was already safe.
-          COMMITS="$(git log "${BASE_SHA}..${HEAD_SHA}" --pretty=format:'%H%x1f%s%x1f%b%x1e')"
+          # The feat/fix rule ([skip version] opt-out included) lives in
+          # scripts/feat_fix_commits.py, shared with release.yml (#318). It
+          # prints the commits and title that need a bump and logs every
+          # verdict to stderr. --title= keeps a title starting with "-" from
+          # being read as a flag.
+          NEEDS_BUMP="$(python3 "$GITHUB_WORKSPACE/scripts/feat_fix_commits.py" \
+            "${BASE_SHA}..${HEAD_SHA}" --title="$PR_TITLE" --verbose)"
 
-          NEEDS_BUMP="false"
-          if echo "$PR_TITLE" | grep -qF '[skip version]'; then
-            echo "skip  | PR title | $PR_TITLE  (opted out with [skip version])"
-          elif echo "$PR_TITLE" | grep -qiE '^(feat|fix)(\([^)]*\))?!?:'; then
-            echo "need  | PR title | $PR_TITLE"
-            NEEDS_BUMP="true"
-          else
-            echo "ok    | PR title | $PR_TITLE"
-          fi
-
-          if [ -z "$COMMITS" ] && [ "$NEEDS_BUMP" = "false" ]; then
-            echo "No new commits to check."
-            exit 0
-          fi
-
-          while IFS= read -r -d $'\x1e' record; do
-            # git log puts a newline between records; drop it.
-            record="${record#$'\n'}"
-            [ -z "$record" ] && continue
-            # Split with parameter expansion, not line-oriented awk, so a
-            # multi-line body is kept whole (#160).
-            SHA="${record%%$'\x1f'*}"
-            rest="${record#*$'\x1f'}"
-            SUBJECT="${rest%%$'\x1f'*}"
-            BODY="${rest#*$'\x1f'}"
-
-            # Escape hatch: commit opts out anywhere in subject or body.
-            if printf '%s\n%s' "$SUBJECT" "$BODY" | grep -qF '[skip version]'; then
-              echo "skip  | $SHA | $SUBJECT  (opted out with [skip version])"
-              continue
-            fi
-
-            if echo "$SUBJECT" | grep -qiE '^(feat|fix)(\([^)]*\))?!?:'; then
-              echo "need  | $SHA | $SUBJECT"
-              NEEDS_BUMP="true"
-            else
-              echo "ok    | $SHA | $SUBJECT"
-            fi
-          done <<< "$COMMITS"
-
-          if [ "$NEEDS_BUMP" = "false" ]; then
+          if [ -z "$NEEDS_BUMP" ]; then
             echo "No feat: or fix: commits in this PR. VERSION bump not required."
             exit 0
           fi

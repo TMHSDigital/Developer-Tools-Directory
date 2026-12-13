@@ -1,12 +1,11 @@
-"""Enforce that the shared design tokens stay reconciled across the two
-presentation surfaces (finding C2).
+"""Enforce that the design tokens stay reconciled with their surfaces
+(finding C2).
 
-site-template/tokens.css is the single source of truth for the shared,
-non-themeable design tokens. The tool-site template embeds it with a Jinja
-include; the catalog (docs/index.html) is a static, build-less file and so
-mirrors the same declarations in its inline :root. This test parses tokens.css
-and asserts both surfaces agree, so the drift the audit found (different type
-scale, hover colors, and missing variables) cannot return silently.
+site-template/tokens.css holds the catalog's shared tokens; the catalog
+(docs/index.html) is a static, build-less file and so mirrors the same
+declarations in its inline :root. site-template/editorial-tokens.css holds the
+Editorial tokens (light and dark) that the tool-site template embeds with a
+Jinja include; their values are pinned here.
 """
 
 import re
@@ -14,6 +13,7 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 TOKENS = REPO_ROOT / "site-template" / "tokens.css"
+EDITORIAL = REPO_ROOT / "site-template" / "editorial-tokens.css"
 TEMPLATE = REPO_ROOT / "site-template" / "template.html.j2"
 CATALOG = REPO_ROOT / "docs" / "index.html"
 
@@ -38,10 +38,35 @@ def test_tokens_file_has_expected_shared_tokens():
         assert expected in pairs, f"tokens.css is missing {expected}"
 
 
-def test_template_includes_tokens():
-    assert "{% include 'tokens.css' %}" in TEMPLATE.read_text(encoding="utf-8"), (
-        "template.html.j2 must embed the shared tokens via a Jinja include"
+def test_template_includes_editorial_tokens():
+    template = TEMPLATE.read_text(encoding="utf-8")
+    assert "{% include 'editorial-tokens.css' %}" in template, (
+        "template.html.j2 must embed the Editorial tokens via a Jinja include"
     )
+    # No second hand-written palette in the template itself.
+    assert "--bg:" not in template and "--fg:" not in template
+
+
+def _block(text: str, selector: str) -> dict[str, str]:
+    m = re.search(re.escape(selector) + r"\s*\{(.*?)\}", text, re.DOTALL)
+    assert m, f"editorial-tokens.css has no {selector} block"
+    return {n: v.strip() for n, v in re.findall(r"(--[\w-]+)\s*:\s*([^;]+);", m.group(1))}
+
+
+def test_editorial_tokens_match_the_approved_look():
+    text = EDITORIAL.read_text(encoding="utf-8")
+    light = _block(text, ":root")
+    dark = _block(text, '[data-theme="dark"]')
+    assert light["--bg"] == "#ffffff" and light["--fg"] == "#111111"
+    assert light["--acc"] == "#d1361f" and dark["--acc"] == "#ff5a3c"
+    assert dark["--bg"] == "#111111" and dark["--fg"] == "#f2f2ee"
+    assert light["--serif"].startswith("Georgia")
+    assert light["--sans"].startswith("Inter") and light["--mono"].startswith('"JetBrains Mono"')
+    colors = ("--bg", "--fg", "--mut", "--line", "--soft", "--acc", "--accbg")
+    assert all(c in dark for c in colors), "dark theme must set every color token"
+    # The no-script OS fallback repeats the dark palette exactly.
+    fallback = _block(text, "html:not([data-theme])")
+    assert fallback == dark
 
 
 def test_catalog_mirrors_tokens():

@@ -30,6 +30,7 @@ Developer-Tools-Directory/
     check_fleet_about.py     # Report-only: GitHub About drift vs registry across the fleet
     register_tool.py         # Build (or --write) a registry entry from an existing repo
     check_docs_site.py       # Structural checks for docs/index.html (Validate docs site job)
+    feat_fix_commits.py      # The feat/fix-needs-a-release rule (validate.yml + release.yml)
     drift_check/             # Fleet drift checker (CLI, checks, snapshots, reports)
     release_doc_sync/        # CHANGELOG/CLAUDE/ROADMAP alignment used by tool-repo releases
   site-template/
