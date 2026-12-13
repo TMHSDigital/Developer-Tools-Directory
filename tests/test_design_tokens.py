@@ -1,41 +1,24 @@
 """Enforce that the design tokens stay reconciled with their surfaces
 (finding C2).
 
-site-template/tokens.css holds the catalog's shared tokens; the catalog
-(docs/index.html) is a static, build-less file and so mirrors the same
-declarations in its inline :root. site-template/editorial-tokens.css holds the
-Editorial tokens (light and dark) that the tool-site template embeds with a
-Jinja include; their values are pinned here.
+site-template/editorial-tokens.css is the one source of the Editorial tokens
+(light and dark). The tool-site template embeds it with a Jinja include; the
+catalog (docs/index.html) is a static, build-less file, so
+scripts/sync_from_registry.py copies the file into it between the
+editorial-tokens markers. Their values are pinned here.
 """
 
 import re
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-TOKENS = REPO_ROOT / "site-template" / "tokens.css"
 EDITORIAL = REPO_ROOT / "site-template" / "editorial-tokens.css"
 TEMPLATE = REPO_ROOT / "site-template" / "template.html.j2"
 CATALOG = REPO_ROOT / "docs" / "index.html"
 
 
-def _token_pairs() -> dict[str, str]:
-    text = TOKENS.read_text(encoding="utf-8")
-    root = re.search(r":root\s*\{(.*?)\}", text, re.DOTALL)
-    assert root, "tokens.css has no :root block"
-    return {
-        name: value.strip()
-        for name, value in re.findall(r"(--[\w-]+)\s*:\s*([^;]+);", root.group(1))
-    }
-
-
 def _strip_ws(s: str) -> str:
     return re.sub(r"\s+", "", s)
-
-
-def test_tokens_file_has_expected_shared_tokens():
-    pairs = _token_pairs()
-    for expected in ("--text-muted", "--radius", "--hero-h1", "--stat-size", "--link-hover"):
-        assert expected in pairs, f"tokens.css is missing {expected}"
 
 
 def test_template_includes_editorial_tokens():
@@ -70,13 +53,19 @@ def test_editorial_tokens_match_the_approved_look():
 
 
 def test_catalog_mirrors_tokens():
-    catalog = _strip_ws(CATALOG.read_text(encoding="utf-8"))
-    missing = []
-    for name, value in _token_pairs().items():
-        decl = _strip_ws(f"{name}:{value};")
-        if decl not in catalog:
-            missing.append(f"{name}: {value}")
-    assert not missing, (
-        "docs/index.html :root is out of sync with tokens.css for: "
-        + ", ".join(missing)
+    """The catalog carries the token file verbatim, so there is one source."""
+    catalog = CATALOG.read_text(encoding="utf-8")
+    start, end = "/* editorial-tokens:start */", "/* editorial-tokens:end */"
+    assert start in catalog and end in catalog, "docs/index.html has no editorial-tokens markers"
+    block = catalog.split(start, 1)[1].split(end, 1)[0]
+    assert _strip_ws(block) == _strip_ws(EDITORIAL.read_text(encoding="utf-8")), (
+        "docs/index.html tokens are out of sync with site-template/editorial-tokens.css; "
+        "run python scripts/sync_from_registry.py"
     )
+    # No second palette hand-written elsewhere in the catalog.
+    outside = catalog.replace(block, "")
+    assert "--bg:" not in outside and "--acc:" not in outside
+
+
+def test_old_shared_tokens_are_gone():
+    assert not (REPO_ROOT / "site-template" / "tokens.css").exists()
