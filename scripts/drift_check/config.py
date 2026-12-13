@@ -15,6 +15,15 @@ import json
 from pathlib import Path
 from typing import Mapping
 
+from .checks import (
+    broken_refs,
+    placeholders,
+    required_refs,
+    required_workflows,
+    stale_counts,
+    version_signal,
+    workflow_content,
+)
 from .models import DriftConfig
 
 
@@ -28,6 +37,21 @@ class ConfigError(Exception):
 # The only policy compare_policy implements. Any other value is rejected
 # rather than silently treated as this one (#192).
 SUPPORTED_SIGNAL_POLICIES = ("same-major-minor",)
+
+# Every registered check's NAME. A skip_checks entry outside this set is a
+# typo that would otherwise be ignored silently (#348).
+KNOWN_CHECK_NAMES = frozenset(
+    m.NAME
+    for m in (
+        broken_refs,
+        placeholders,
+        required_refs,
+        required_workflows,
+        stale_counts,
+        version_signal,
+        workflow_content,
+    )
+)
 
 
 def load_config(path: Path | None = None) -> DriftConfig:
@@ -64,8 +88,22 @@ def load_config(path: Path | None = None) -> DriftConfig:
                     f"{p}: {where}.signal_policy must be one of "
                     f"{', '.join(SUPPORTED_SIGNAL_POLICIES)}; got {tier['signal_policy']!r}"
                 )
+        if isinstance(tier, dict) and "skip_checks" in tier:
+            _validate_skip_checks(tier["skip_checks"], where, p)
 
     return DriftConfig(repos=repos, types=types_, globals=globals_)
+
+
+def _validate_skip_checks(value: object, where: str, path: Path) -> None:
+    if not isinstance(value, list) or not all(isinstance(v, str) for v in value):
+        raise ConfigError(f"{path}: {where}.skip_checks must be a list of check names")
+    unknown = sorted(set(value) - KNOWN_CHECK_NAMES)
+    if unknown:
+        raise ConfigError(
+            f"{path}: {where}.skip_checks has unknown check name(s) "
+            f"{', '.join(repr(u) for u in unknown)}; known checks: "
+            f"{', '.join(sorted(KNOWN_CHECK_NAMES))}"
+        )
 
 
 def _require_mapping(value: object, key: str, path: Path) -> Mapping[str, object]:
