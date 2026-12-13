@@ -42,24 +42,23 @@ The `site.json` file in each tool repo root controls branding, content, and layo
 
 | Field | Type | Required | Default | Description |
 |-------|------|----------|---------|-------------|
-| `title` | string | no | humanized `package.json` name | Site title and hero heading. Ignored when `plugin.json` exists (its `displayName` is used) |
+| `title` | string | no | humanized `package.json` name | Site title and page heading. Ignored when `plugin.json` exists (its `displayName` is used) |
 | `displayName` | string | no | - | Alternative to `title`. Ignored when `plugin.json` exists |
-| `description` | string | no | `package.json` description | Hero description and meta description. Ignored when `plugin.json` exists (its `description` is used) |
-| `logo` | string | no | - | Path to the hero logo (relative to docs/). Ignored when `plugin.json` exists (its `logo` is used) |
-| `accent` | string | no | `#7c3aed` | Primary accent color (hex) |
-| `accentLight` | string | no | `#a78bfa` | Lighter accent variant for dark backgrounds |
-| `heroGradientFrom` | string | no | `#0d1117` | Hero section gradient start color |
-| `heroGradientTo` | string | no | `#161b22` | Hero section gradient end color |
-| `favicon` | string | no | - | Path to favicon (relative to docs/) |
+| `description` | string | no | `package.json` description | Page description and meta description. Ignored when `plugin.json` exists (its `description` is used) |
+| `logo` | string | no | - | Kept for compatibility; the Editorial page shows no logo image. Ignored when `plugin.json` exists |
+| `accent` | string | no | Editorial red | Hex color (`#rgb`, `#rrggbb`) that tints link underlines; anything else is ignored |
+| `accentLight` | string | no | - | Ignored (Editorial look) |
+| `heroGradientFrom`, `heroGradientTo` | string | no | - | Ignored (Editorial look, no gradients) |
+| `favicon` | string | no | - | Path to a small favicon (relative to docs/), for example a 32x32 PNG; not the full-size logo |
 | `ogImage` | string | no | the Developer Tools Directory logo (`https://tmhsdigital.github.io/Developer-Tools-Directory/assets/logo.png`) | URL of the OG image for social previews; set it to show your own image |
 | `canonical` | string | no | - | Canonical URL of the site; emitted as `<link rel="canonical">` and `og:url` |
 | `installSteps` | string[] | no | - | Ordered list of install instructions (HTML allowed) |
 | `links.github` | string | no | from plugin.json | GitHub repo URL |
 | `links.npm` | string | no | - | npm package page URL |
-| `quickStart` | object | no | - | Quick-start snippet shown in hero |
+| `quickStart` | object | no | - | Quick-start command shown first in the Install section, with a copy button |
 | `quickStart.title` | string | no | `Get started` | Title above the code block |
 | `quickStart.command` | string | yes (if quickStart) | - | Command(s) to display |
-| `compatibility` | object | no | - | Compatibility badges shown as pills |
+| `compatibility` | object | no | - | Compatibility facts, shown in one sentence under the description |
 | `compatibility.cursor` | string | no | - | Cursor version requirement |
 | `compatibility.os` | string[] | no | - | Supported operating systems |
 | `compatibility.node` | string | no | - | Node.js version requirement |
@@ -74,11 +73,8 @@ The `site.json` file in each tool repo root controls branding, content, and layo
 ```json
 {
   "accent": "#2563eb",
-  "accentLight": "#60a5fa",
-  "heroGradientFrom": "#0d1117",
-  "heroGradientTo": "#161b22",
-  "favicon": "assets/logo.png",
-  "ogImage": "assets/logo.png",
+  "favicon": "assets/favicon-32.png",
+  "ogImage": "https://tmhsdigital.github.io/My-Tool/assets/og-1200x630.png",
   "installSteps": [
     "Clone the repository: <code>git clone https://github.com/TMHSDigital/My-Tool.git</code>",
     "Open the folder in <strong>Cursor IDE</strong>",
@@ -133,7 +129,7 @@ If the tool has no MCP server, use an empty array `[]`.
 ]
 ```
 
-When categories are present and there are multiple categories, tools are grouped into collapsible sections on the rendered page.
+When categories are present and there are multiple categories, tools are grouped under category headings in one table, with a filter (`/` focuses it, `?q=` pre-fills it).
 
 ---
 
@@ -177,7 +173,7 @@ The script also copies `site-template/fonts/` and the repo's `assets/` directory
 
 ### Colors
 
-Set `accent` and `accentLight` in `site.json` to match your tool's brand. The template derives all other accent-related styles (glow, hover, gradient text) from these two values.
+The page uses the shared Editorial tokens (`site-template/editorial-tokens.css`): black and white with one red accent, light and dark themes. Set `accent` in `site.json` to tint link underlines with your tool's color; nothing else changes. Use small image assets: a 32x32 `favicon` and a 1200x630 `ogImage`, not the full-size repo logo.
 
 ### Install steps
 
@@ -187,13 +183,13 @@ The `installSteps` array supports inline HTML (`<code>`, `<strong>`, `<a>`). Eac
 
 The `quickStart.command` field supports multi-line strings (use `\n`). The command is displayed in a monospace code block with a copy button.
 
-### Compatibility badges
+### Compatibility
 
 Only non-null fields in `compatibility` are rendered. Omit fields that don't apply (e.g. omit `node` for Python-only tools).
 
 ### Related tools
 
-The `relatedTools` array renders as a card grid before the footer. Each card links to the tool's site and shows a short description.
+The `relatedTools` array renders as a list before the footer: each row links to the tool's site and shows a short description.
 
 ---
 
