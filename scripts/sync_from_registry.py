@@ -397,9 +397,11 @@ def render_tool_rows(
 
         out.append(
             f'      <tr class="{row_class}" id="tool-{slug}" {attrs}>'
-            f'<td class="name"><button type="button" class="rowbtn" aria-expanded="false" '
+            # The tool name is the row header, so a screen reader names
+            # each count cell by its tool and column.
+            f'<th scope="row" class="name"><button type="button" class="rowbtn" aria-expanded="false" '
             f'aria-controls="detail-{slug}">{name}</button>'
-            f'<span class="desc">{esc(e.get("description", ""))}</span></td>'
+            f'<span class="desc">{esc(e.get("description", ""))}</span></th>'
             f'<td class="hide-s">{esc(kind)}</td>'
             f'<td class="hide-s st-{esc(status)}">{esc(status)}</td>'
             + num(counts["skills"]) + num(counts["rules"], " hide-s") + num(counts["mcpTools"])
