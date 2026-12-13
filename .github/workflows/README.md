@@ -103,7 +103,7 @@ Required status checks (a PR cannot merge until all 8 pass):
 
 Post-merge guard (not in required-contexts): `release.yml`'s `Check VERSION vs latest tag` job runs on every push to `main` and fails the release if `VERSION` is behind the latest tag. It is intentionally excluded from the PR-required list because it cannot run on a PR (`release.yml` only triggers on push), and including it would permanently block every PR.
 
-DCO sign-off enforcement runs via the GitHub DCO App as a separate status check; it is not in the ruleset's required-checks list but PRs with unsigned commits are blocked by the App regardless.
+DCO sign-off is not enforced by a status check: no DCO App is installed and the ruleset requires no sign-off check. The maintainer checks every commit's `Signed-off-by:` trailer at review.
 
 Verify current state:
 

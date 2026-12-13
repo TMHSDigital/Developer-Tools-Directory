@@ -35,6 +35,7 @@ for _p in (REPO_ROOT, REPO_ROOT / "site-template", REPO_ROOT / "scaffold"):
         sys.path.insert(0, str(_p))
 
 import aggregate_search  # noqa: E402  (clone + MCP-tool source scan)
+import generator  # noqa: E402  (shared registry-entry builder)
 from build_site import _humanize_package_name, parse_rules, parse_skills  # noqa: E402
 from scripts import validate_registry as v  # noqa: E402
 from scripts.drift_check.snapshot import _detect_repo_type  # noqa: E402
@@ -179,29 +180,33 @@ def build_entry(
         p.suffix in (".yml", ".yaml") for p in workflows.iterdir()
     )
 
-    entry: dict[str, Any] = {
-        "name": display,
-        "repo": repo,
-        "slug": slug,
-        "description": desc,
-        "type": kind,
-        "category": category or v.DEFAULT_CATEGORY,
-        "homepage": homepage,
-        **count_content(root),
-        "extras": {},
-        "topics": list(topics if topics is not None else (about.get("topics") or plugin.get("keywords") or [])),
-        "status": status,
-        "language": language or about.get("language") or ("TypeScript" if kind == "mcp-server" else "Python"),
-        "license": lic,
-        "pagesType": pages,
-        "hasCI": has_ci,
-    }
+    archetype = npm = None
     if kind == "mcp-server":
         if drift_cfg.get("archetype") == "deployed-service":
-            entry["archetype"] = "deployed-service"
+            archetype = "deployed-service"
         elif str(package.get("name", "")).startswith(v.NPM_SCOPE):
-            entry["npm"] = package["name"]
-    return entry
+            npm = package["name"]
+    counts = count_content(root)
+    return generator.make_entry(
+        name=display,
+        repo=repo,
+        slug=slug,
+        description=desc,
+        repo_type=kind,
+        homepage=homepage,
+        skills=counts["skills"],
+        rules=counts["rules"],
+        mcp_tools=counts["mcpTools"],
+        topics=list(topics if topics is not None else (about.get("topics") or plugin.get("keywords") or [])),
+        status=status,
+        license_id=lic,
+        category=category,
+        language=language or about.get("language"),
+        pages_type=pages,
+        has_ci=has_ci,
+        archetype=archetype,
+        npm=npm,
+    )
 
 
 def _parse(argv: Optional[list[str]]) -> argparse.Namespace:
