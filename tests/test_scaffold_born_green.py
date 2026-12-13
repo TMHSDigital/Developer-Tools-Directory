@@ -3,7 +3,7 @@
 Renders a repo of each supported type with ``scaffold/create-tool.py`` and
 asserts the Phase-2-B properties against the generated tree:
 
-* ``_detect_repo_type`` returns the intended type (not ``unknown``);
+* ``detect_repo_type`` returns the intended type (not ``unknown``);
 * the meta drift checker reports zero error/warn findings (born green);
 * every standards-version marker equals the meta ``STANDARDS_VERSION``;
 * workflow action pins equal the train derived from the meta ``VERSION``;
@@ -48,8 +48,8 @@ from scripts.drift_check.checks import (  # noqa: E402
 from scripts.drift_check.checks.required_refs import load_required_refs  # noqa: E402
 from scripts.drift_check.config import load_config  # noqa: E402
 from scripts.drift_check.semver import parse_version  # noqa: E402
+from scripts.fleet_repo import detect_repo_type  # noqa: E402
 from scripts.drift_check.snapshot import (  # noqa: E402
-    _detect_repo_type,
     build_local_snapshot,
     list_meta_standards,
 )
@@ -70,7 +70,7 @@ EMITTED_EXTRA: dict[str, frozenset[str]] = {
 }
 
 # Each case is a distinct render. ``type`` is the intended repo type, ``args``
-# are extra CLI flags, ``detect`` is the type _detect_repo_type MUST return.
+# are extra CLI flags, ``detect`` is the type detect_repo_type MUST return.
 # The "*-with-skills" / "*-empty" variants are the regression guards:
 #   - mcp-server-with-skills was the PR #74 latent fragility: the old detector
 #     keyed on directory presence and flipped it to "unknown", silently losing
@@ -193,7 +193,7 @@ def _run_drift_checks(repo: Path, slug: str):
 def test_detected_type_matches(rendered, label):
     repo = rendered[label]
     expected = _CASES[label]["detect"]
-    got = _detect_repo_type(repo)
+    got = detect_repo_type(repo)
     assert got == expected, (
         f"case {label!r} ({_CASES[label]['type']}) detected as {got!r}, "
         f"expected {expected!r}"

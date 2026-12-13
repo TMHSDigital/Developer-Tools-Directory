@@ -20,7 +20,7 @@ A generated repo MUST satisfy all of the following.
 
 ### C1. Positive-marker type
 
-The repo carries the positive manifest marker for its type, and `scripts/drift_check/snapshot.py::_detect_repo_type` returns that exact type (never `unknown`):
+The repo carries the positive manifest marker for its type, and `scripts/fleet_repo.py::detect_repo_type` (the detector drift_check uses) returns that exact type (never `unknown`):
 
 | Type | Positive marker (always written) |
 | --- | --- |
@@ -73,7 +73,7 @@ generate_repo(
 )
 ```
 
-`generate_repo` renders the repo (C1-C5), resolves the type from the generated tree via `_detect_repo_type` (failing loudly if it is `unknown`), and registers it (C6). A second generator SHOULD delegate to this function rather than reimplement the render-and-register logic; reimplementation is how two generators drift apart. `build_registry_entry` and `register_in_registry` are exposed for callers that need the pieces independently.
+`generate_repo` renders the repo (C1-C5), resolves the type from the generated tree via `detect_repo_type` (failing loudly if it is `unknown`), and registers it (C6). A second generator SHOULD delegate to this function rather than reimplement the render-and-register logic; reimplementation is how two generators drift apart. `build_registry_entry` and `register_in_registry` are exposed for callers that need the pieces independently.
 
 ## Verification
 

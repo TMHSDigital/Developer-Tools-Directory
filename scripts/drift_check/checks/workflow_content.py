@@ -84,6 +84,16 @@ def normalize(text: str) -> List[str]:
     return out
 
 
+def _import_generator():
+    """``scaffold.generator``, the one module name every caller uses (#316),
+    so there is a single ``ScaffoldError`` class. Needs Jinja2."""
+    if str(META_ROOT) not in sys.path:
+        sys.path.insert(0, str(META_ROOT))
+    from scaffold import generator  # type: ignore
+
+    return generator
+
+
 def collect_pins(text: str) -> Dict[str, List[str]]:
     """Pin values per key (``uses: actions/checkout``, a meta composite
     action path, ``meta-repo-ref:``, ``ref:``), in file order. Full-line
@@ -150,10 +160,7 @@ def workflow_pragma(text: str) -> Optional[Pragma]:
 
 @lru_cache(maxsize=None)
 def _render_cached(repo_type: str, has_mcp: bool, deployed_service: bool) -> Tuple[Tuple[str, str], ...]:
-    scaffold_dir = str(META_ROOT / "scaffold")
-    if scaffold_dir not in sys.path:
-        sys.path.insert(0, scaffold_dir)
-    import generator  # type: ignore  # noqa: E402  (needs Jinja2)
+    generator = _import_generator()
 
     with tempfile.TemporaryDirectory(prefix="drift-wf-") as tmp:
         repo = generator.generate_repo(
@@ -176,11 +183,8 @@ def _render_cached(repo_type: str, has_mcp: bool, deployed_service: bool) -> Tup
 def _scaffold_errors() -> Tuple[type, ...]:
     """The generator's ScaffoldError (a malformed meta VERSION, for example),
     or nothing when the scaffold cannot be imported at all (#301)."""
-    scaffold_dir = str(META_ROOT / "scaffold")
-    if scaffold_dir not in sys.path:
-        sys.path.insert(0, scaffold_dir)
     try:
-        import generator  # type: ignore  # noqa: E402  (needs Jinja2)
+        generator = _import_generator()
     except ImportError:
         return ()
     return (generator.ScaffoldError,)

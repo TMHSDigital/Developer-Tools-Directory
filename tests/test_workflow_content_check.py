@@ -113,8 +113,7 @@ def test_missing_jinja2_reports_one_skip():
 def test_scaffold_error_reports_one_skip_instead_of_crashing():
     """#301: a VERSION the generator refuses must not crash drift_check."""
     pytest.importorskip("jinja2")
-    sys.path.insert(0, str(REPO_ROOT / "scaffold"))
-    import generator  # noqa: E402
+    from scaffold import generator
 
     def render(*_args):
         raise generator.ScaffoldError("VERSION contents 'banana' are not a valid semver string")

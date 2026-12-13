@@ -23,22 +23,21 @@ import argparse
 import contextlib
 import json
 import re
-import subprocess
 import sys
 import tempfile
 from pathlib import Path
 from typing import Any, Callable, Optional
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-for _p in (REPO_ROOT, REPO_ROOT / "site-template", REPO_ROOT / "scaffold"):
+for _p in (REPO_ROOT, REPO_ROOT / "site-template"):
     if str(_p) not in sys.path:
         sys.path.insert(0, str(_p))
 
-import aggregate_search  # noqa: E402  (clone + MCP-tool source scan)
-import generator  # noqa: E402  (shared registry-entry builder)
-from build_site import _humanize_package_name, parse_rules, parse_skills  # noqa: E402
+import aggregate_search  # noqa: E402  (MCP-tool source scan)
+from build_site import parse_rules, parse_skills  # noqa: E402
+from scaffold import generator  # noqa: E402  (shared registry-entry builder)
+from scripts import fleet_repo  # noqa: E402  (clone, type detection, gh, names; #316)
 from scripts import validate_registry as v  # noqa: E402
-from scripts.drift_check.snapshot import _detect_repo_type  # noqa: E402
 
 About = Optional[dict]
 Fetcher = Callable[[str], About]
@@ -62,21 +61,13 @@ def fetch_about(repo: str) -> About:
     entry is then built from the checkout alone)."""
     fields = "description,homepageUrl,repositoryTopics,primaryLanguage,licenseInfo"
     try:
-        result = subprocess.run(
-            ["gh", "repo", "view", repo, "--json", fields],
-            # gh writes UTF-8; the Windows locale code page would turn a
-            # non-ASCII description into mojibake in registry.json (#308).
-            capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60,
-        )
-    except (subprocess.TimeoutExpired, OSError) as exc:
-        print(f"warning: gh repo view failed for {repo}: {exc}", file=sys.stderr)
+        data = fleet_repo.gh_repo_about(repo, fields)
+    except fleet_repo.GhRepoViewError as exc:
+        if exc.ran:
+            print(f"warning: gh could not read {repo} ({exc}); using the checkout only", file=sys.stderr)
+        else:
+            print(f"warning: gh repo view failed for {repo}: {exc}", file=sys.stderr)
         return None
-    if result.returncode != 0:
-        lines = (result.stderr or "").strip().splitlines()
-        cause = lines[0].strip() if lines else f"gh exited {result.returncode}"
-        print(f"warning: gh could not read {repo} ({cause}); using the checkout only", file=sys.stderr)
-        return None
-    data = json.loads(result.stdout or "{}")
     return {
         "description": (data.get("description") or "").strip(),
         "homepage": (data.get("homepageUrl") or "").strip(),
@@ -137,7 +128,7 @@ def build_entry(
     package = _read_json(root / "package.json")
     drift_cfg = _read_json(root / ".drift-check.json")
 
-    kind = repo_type or _detect_repo_type(root)
+    kind = repo_type or fleet_repo.detect_repo_type(root)
     if kind not in v.VALID_TYPES:
         raise RegisterError(
             "could not tell the repo type (no .cursor-plugin/plugin.json or "
@@ -149,8 +140,8 @@ def build_entry(
     display = (
         name
         or plugin.get("displayName")
-        or (_humanize_package_name(package["name"]) if kind == "mcp-server" and package.get("name") else "")
-        or _humanize_package_name(repo_name)
+        or (fleet_repo.humanize_package_name(package["name"]) if kind == "mcp-server" and package.get("name") else "")
+        or fleet_repo.humanize_package_name(repo_name)
     )
     desc = (
         description
@@ -244,9 +235,9 @@ def main(argv: Optional[list[str]] = None, fetch: Fetcher = fetch_about) -> int:
                 return 2
         else:
             tmp = Path(stack.enter_context(tempfile.TemporaryDirectory(prefix="register-")))
-            stack.callback(aggregate_search._rmtree, tmp / "repo")
+            stack.callback(fleet_repo.rmtree, tmp / "repo")
             root = tmp / "repo"
-            if not aggregate_search._shallow_clone(args.repo, root):
+            if not fleet_repo.shallow_clone(args.repo, root):
                 print(f"error: could not clone {args.repo}; pass --local", file=sys.stderr)
                 return 2
         try:
@@ -269,8 +260,6 @@ def main(argv: Optional[list[str]] = None, fetch: Fetcher = fetch_about) -> int:
     if not args.write:
         print(json.dumps(entry, indent=2, ensure_ascii=False))
         return 0
-
-    import generator  # scaffold/generator.py: the one registration path
 
     try:
         generator.register_in_registry(args.registry_root.resolve(), entry)

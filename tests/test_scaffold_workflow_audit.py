@@ -9,18 +9,15 @@ import json
 import os
 import shutil
 import subprocess
-import sys
 from pathlib import Path
 
 import pytest
 
-from tests.conftest import REPO_ROOT
 
 yaml = pytest.importorskip("yaml")
 pytest.importorskip("jinja2")
 
-sys.path.insert(0, str(REPO_ROOT / "scaffold"))
-import generator  # noqa: E402
+from scaffold import generator  # noqa: E402
 
 VARIANTS = {
     "cursor-plugin": {"repo_type": "cursor-plugin", "skills": 2, "rules": 1},
