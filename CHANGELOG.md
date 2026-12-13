@@ -33,6 +33,13 @@ Notable changes to the Developer Tools Directory meta-repo. The format follows [
 - Scaffold: generated SECURITY.md and Code of Conduct send reports to the repo's private advisory form (#310); `--license apache-2.0` writes the full license text (#311); generated jobs set `timeout-minutes` (#324); `publish.yml` builds the release tag and uses OIDC only (#327, #347).
 - CI: the VERSION-bump gate diffs from the merge base (#299); CodeQL also analyzes the workflows and the catalog script (#326); the safety scan covers every tracked text file and checks PR commit addresses (#342); ruff is pinned in `requirements-test.txt` (#352).
 - Internals: shared `scripts/fleet_repo.py` helpers and one scaffold module name (#316); one frontmatter splitter for the drift checker and the site builder (#317); one registry-entry builder (#360); findings carry a machine-readable `code` (#359).
+- Catalog redesign: the landing page (hero, counters, chips, card grid) is replaced by an index. One search field, a sortable tools table with an install command per tool, and a capability view that lists matching skills, rules and MCP tools grouped by tool; stack links filter both. Works without JavaScript. Editorial look with light and dark themes (#385, #386).
+- Fleet site template: the same Editorial look, install section first and open, dense skill/rule/MCP tool rows, no hero image or counters; the site.json `accent` tints links only, and `accentLight`/`heroGradient*` are ignored and no longer scaffolded (#382, #386).
+- One shared token file, `site-template/editorial-tokens.css`, for the catalog and fleet sites; `site-template/tokens.css` is removed (#385).
+- Bundled fonts are subset to Latin, from about 433 KB to about 120 KB (#384).
+- Scaffold: one release workflow template for every repo type; the meta repo's feat/fix rule lives in `scripts/feat_fix_commits.py`, used by `validate.yml` and `release.yml` (#383).
+- Drift-check composite action runs the checker with `python -m scripts.drift_check.cli`; fleet rules are counted as `.mdc` files everywhere (#386).
+- Release, registry sync and catalog refresh jobs run from `main` only, including manual runs; the scaffold's mcp-server release workflow accepts only a MAJOR.MINOR.PATCH version and passes it to scripts through `env:`; the drift report issue is only updated when opened by GitHub Actions or the repository owner (`DRIFT_CHECK_STICKY_AUTHORS` adds accounts) (#381).
 
 ### Security
 
