@@ -55,6 +55,14 @@ CASES = {
     "mcp without npm": _with(MCP, npm=...),
     "archetype on plugin": _with(BASE, archetype="deployed-service"),
     "deployed service with npm": _with(MCP, archetype="deployed-service"),
+    "unknown field": _with(BASE, catgory="ai"),
+    "version field": _with(BASE, version="1.0.0"),
+    "valid deprecated": _with(BASE, status="deprecated", deprecation={"sunset": "2027-06-30"}),
+    "valid archived keeps deprecation": _with(BASE, status="archived", deprecation={"sunset": "2027-06-30"}),
+    "deprecated without deprecation": _with(BASE, status="deprecated"),
+    "deprecation on active": _with(BASE, deprecation={"sunset": "2027-06-30"}),
+    "deprecation bad sunset": _with(BASE, status="deprecated", deprecation={"sunset": "soon"}),
+    "deprecation unknown key": _with(BASE, status="deprecated", deprecation={"sunset": "2027-06-30", "x": 1}),
 }
 
 
