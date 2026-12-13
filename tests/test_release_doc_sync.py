@@ -692,25 +692,64 @@ class TestCliExitCodes:
         assert first == 1
         assert second == 0
 
-    def test_rejects_garbage_plugin_version(self, tmp_path: Path):
+    @pytest.mark.parametrize(
+        "override, message",
+        [
+            ({"--plugin-version": "v1.2.1"}, "--plugin-version must be MAJOR.MINOR.PATCH"),
+            ({"--plugin-version": ""}, "--plugin-version must be MAJOR.MINOR.PATCH"),
+            ({"--previous-version": "1.0"}, "--previous-version must be MAJOR.MINOR.PATCH"),
+            ({"--repository": "no-slash"}, "owner/name"),
+            ({"--repo-path": "MISSING"}, "--repo-path does not exist"),
+            ({"--date": "12/13/2026"}, "--date must be a real YYYY-MM-DD"),
+            ({"--date": "2026-02-30"}, "--date must be a real YYYY-MM-DD"),
+            ({"--date": "2026-4-25"}, "--date must be a real YYYY-MM-DD"),
+        ],
+    )
+    def test_bad_argument_exits_2(self, tmp_path: Path, capsys, override, message):
+        """#152: bad arguments are a tool error (2), never 1, which the
+        action reads as "files changed". #332: --date is validated."""
+        args = {
+            "--repo-path": str(tmp_path),
+            "--plugin-version": "1.2.1",
+            "--previous-version": "1.0.0",
+            "--repository": "TMHSDigital/X",
+            "--date": "2026-04-25",
+        }
+        args.update(override)
+        if args["--repo-path"] == "MISSING":
+            args["--repo-path"] = str(tmp_path / "missing")
         with pytest.raises(SystemExit) as exc:
-            main([
-                "--repo-path", str(tmp_path),
-                "--plugin-version", "v1.2.1",  # 'v' prefix forbidden
-                "--previous-version", "1.0.0",
-                "--repository", "TMHSDigital/X",
-            ])
-        assert "must be MAJOR.MINOR.PATCH" in str(exc.value)
+            main([part for pair in args.items() for part in pair])
+        assert exc.value.code == 2
+        err = capsys.readouterr().err
+        assert err.startswith("::error::")
+        assert message in err
 
-    def test_rejects_bad_repository(self, tmp_path: Path):
-        with pytest.raises(SystemExit) as exc:
-            main([
-                "--repo-path", str(tmp_path),
-                "--plugin-version", "1.2.1",
-                "--previous-version", "1.0.0",
-                "--repository", "no-slash",
-            ])
-        assert "owner/name" in str(exc.value)
+    def test_bad_argument_exits_2_as_a_process(self, tmp_path: Path):
+        cmd = [
+            sys.executable,
+            str(REPO_ROOT / "scripts" / "release_doc_sync" / "sync.py"),
+            "--repo-path", str(tmp_path),
+            "--plugin-version", "v1.2.3",
+            "--previous-version", "1.2.2",
+            "--repository", "a/b",
+        ]
+        proc = subprocess.run(cmd, capture_output=True, text=True)
+        assert proc.returncode == 2
+        assert "::error::" in proc.stderr
+
+    @pytest.mark.parametrize("name", ["CHANGELOG.md", "CLAUDE.md", "ROADMAP.md"])
+    def test_non_utf8_doc_exits_2(self, tmp_path: Path, capsys, name):
+        (tmp_path / name).write_bytes(b"# Doc\n\xff\xfe not utf-8\n")
+        rc = main([
+            "--repo-path", str(tmp_path),
+            "--plugin-version", "1.2.1",
+            "--previous-version", "1.0.0",
+            "--repository", "TMHSDigital/X",
+            "--date", "2026-04-25",
+        ])
+        assert rc == 2
+        assert "::error::" in capsys.readouterr().err
 
     def test_github_output_emitted(self, tmp_path: Path, monkeypatch):
         (tmp_path / "CLAUDE.md").write_text(DOCKER_CLAUDE, encoding="utf-8")
@@ -733,6 +772,61 @@ class TestCliExitCodes:
         assert "claude-action=updated" in body
         assert "changelog-action=missing" in body
         assert "roadmap-action=missing" in body
+
+
+class TestDryRun:
+    """#364: --dry-run previews the rewrite as a diff and writes nothing."""
+
+    def _main(self, repo: Path, *extra: str) -> int:
+        return main([
+            "--repo-path", str(repo),
+            "--plugin-version", "1.2.1",
+            "--previous-version", "1.0.0",
+            "--repository", "TMHSDigital/Docker-Developer-Tools",
+            "--date", "2026-04-25",
+            *extra,
+        ])
+
+    def test_prints_diff_and_writes_nothing(self, tmp_path: Path, capsys):
+        (tmp_path / "CLAUDE.md").write_text(DOCKER_CLAUDE, encoding="utf-8")
+        (tmp_path / "CHANGELOG.md").write_text(
+            "# Changelog\n\n## [1.0.0] - 2026-01-01\n\n- First.\n", encoding="utf-8"
+        )
+        before = {p.name: p.read_bytes() for p in tmp_path.iterdir()}
+
+        rc = self._main(tmp_path, "--dry-run")
+
+        assert rc == 1
+        assert {p.name: p.read_bytes() for p in tmp_path.iterdir()} == before
+        out = capsys.readouterr().out
+        assert "--- a/CLAUDE.md" in out
+        assert "+++ b/CLAUDE.md" in out
+        assert "+**Version:** 1.2.1" in out
+        assert "--- a/CHANGELOG.md" in out
+        assert "+## [1.2.1] - 2026-04-25" in out
+        assert "a/ROADMAP.md" not in out
+        assert "changed: true (CHANGELOG.md CLAUDE.md)" in out
+
+    def test_aligned_docs_print_no_diff(self, tmp_path: Path, capsys):
+        (tmp_path / "CLAUDE.md").write_text(DOCKER_CLAUDE, encoding="utf-8")
+        assert self._main(tmp_path) == 1
+        capsys.readouterr()
+
+        assert self._main(tmp_path, "--dry-run") == 0
+        out = capsys.readouterr().out
+        assert "---" not in out
+        assert "changed: false" in out
+
+    def test_outputs_name_the_real_files(self, tmp_path: Path, monkeypatch):
+        (tmp_path / "CLAUDE.md").write_text(DOCKER_CLAUDE, encoding="utf-8")
+        out_file = tmp_path.parent / f"{tmp_path.name}-github_output"
+        monkeypatch.setenv("GITHUB_OUTPUT", str(out_file))
+
+        assert self._main(tmp_path, "--dry-run", "--github-output") == 1
+        body = out_file.read_text(encoding="utf-8")
+        assert "files-changed=CLAUDE.md" in body
+        assert "claude-action=updated" in body
+        assert (tmp_path / "CLAUDE.md").read_text(encoding="utf-8") == DOCKER_CLAUDE
 
 
 # ---------------------------------------------------------------------------
@@ -763,6 +857,7 @@ class TestCompositeAction:
             "python-version",
             "meta-repo-ref",
             "caller-path",
+            "dry-run",
         ):
             assert key in inputs, f"missing input: {key}"
 
@@ -879,3 +974,79 @@ class TestCompositeAction:
         action must NOT ask for a token (would be confusing to consumers
         and create an unnecessary scope-creep surface)."""
         assert "github-token" not in action_doc["inputs"]
+
+
+# ---------------------------------------------------------------------------
+# The action's run step, executed under bash with a stub sync.py exit code
+# ---------------------------------------------------------------------------
+
+
+def _bash() -> str | None:
+    """A POSIX bash, or None. On Windows the System32 bash.exe is the WSL
+    launcher, which cannot see this filesystem the same way, so skip it."""
+    import shutil
+
+    found = shutil.which("bash")
+    if not found or "system32" in found.lower():
+        return None
+    return found
+
+
+@pytest.mark.skipif(_bash() is None, reason="needs a POSIX bash")
+class TestActionRunStep:
+    """#152: the run step passes rc 0 and 1 (success) and fails on 2+."""
+
+    def _run_step(self, tmp_path: Path, action_doc, stub_rc: int, **env_extra):
+        import os
+
+        step = next(s for s in action_doc["runs"]["steps"] if s.get("id") == "run")
+        stub_dir = tmp_path / "stub"
+        stub_dir.mkdir()
+        stub = stub_dir / "python"
+        stub.write_text(
+            '#!/bin/sh\necho "args: $*" >> "$STUB_LOG"\nexit "$STUB_RC"\n',
+            encoding="utf-8",
+            newline="\n",
+        )
+        stub.chmod(0o755)
+        script = tmp_path / "step.sh"
+        script.write_text(step["run"], encoding="utf-8", newline="\n")
+        log = tmp_path / "stub.log"
+        env = dict(os.environ)
+        env.update({
+            "PATH": f"{stub_dir}{os.pathsep}{env.get('PATH', '')}",
+            "STUB_RC": str(stub_rc),
+            "STUB_LOG": str(log),
+            "PLUGIN_VERSION": "1.2.1",
+            "PREVIOUS_VERSION": "1.2.0",
+            "REPOSITORY": "a/b",
+            "RELEASE_DATE": "",
+            "CALLER_PATH": str(tmp_path),
+            "DRY_RUN": "false",
+        })
+        env.update(env_extra)
+        # GitHub runs `shell: bash` as: bash --noprofile --norc -eo pipefail {0}
+        proc = subprocess.run(
+            [_bash(), "--noprofile", "--norc", "-eo", "pipefail", script.name],
+            cwd=tmp_path, env=env, capture_output=True, text=True,
+        )
+        return proc, log.read_text(encoding="utf-8")
+
+    @pytest.mark.parametrize("stub_rc, step_rc", [(0, 0), (1, 0), (2, 2), (3, 3)])
+    def test_step_result_follows_exit_code(self, tmp_path, action_doc, stub_rc, step_rc):
+        proc, _ = self._run_step(tmp_path, action_doc, stub_rc)
+        assert proc.returncode == step_rc, proc.stdout + proc.stderr
+        assert ("::error::" in proc.stdout) == (step_rc != 0)
+
+    def test_dry_run_input_passes_flag(self, tmp_path, action_doc):
+        proc, log = self._run_step(
+            tmp_path, action_doc, 0, DRY_RUN="true", RELEASE_DATE="2026-04-25"
+        )
+        assert proc.returncode == 0, proc.stdout + proc.stderr
+        assert "--dry-run" in log
+        assert "--date 2026-04-25" in log
+
+    def test_dry_run_off_by_default(self, tmp_path, action_doc):
+        assert action_doc["inputs"]["dry-run"]["default"] == "false"
+        _, log = self._run_step(tmp_path, action_doc, 0)
+        assert "--dry-run" not in log

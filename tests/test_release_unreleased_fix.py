@@ -4,14 +4,13 @@ instead of shipping in no release. Runs the real "Read VERSION and compare
 with latest tag" step under bash."""
 from __future__ import annotations
 
-import os
 import shutil
 import subprocess
 from pathlib import Path
 
 import pytest
 
-from tests.conftest import REPO_ROOT
+from tests.conftest import REPO_ROOT, git, git_env
 
 yaml = pytest.importorskip("yaml")
 
@@ -23,10 +22,7 @@ SCRIPT = next(
 
 
 def _git(repo: Path, *args: str) -> None:
-    subprocess.run(
-        ["git", "-c", "user.name=t", "-c", "user.email=t@example.invalid", *args],
-        cwd=repo, check=True, capture_output=True,
-    )
+    git(repo, *args)
 
 
 def _run(tmp_path: Path, after_tag: list[str]) -> tuple[int, str]:
@@ -46,7 +42,7 @@ def _run(tmp_path: Path, after_tag: list[str]) -> tuple[int, str]:
         _git(repo, "commit", "-q", "--allow-empty", "-m", message)
     out = tmp_path / "out.txt"
     out.write_text("", encoding="utf-8")
-    env = {**os.environ, "GITHUB_OUTPUT": str(out)}
+    env = git_env(GITHUB_OUTPUT=str(out))
     proc = subprocess.run([bash, "-c", SCRIPT], cwd=repo, env=env, capture_output=True, text=True)
     return proc.returncode, proc.stdout + proc.stderr
 

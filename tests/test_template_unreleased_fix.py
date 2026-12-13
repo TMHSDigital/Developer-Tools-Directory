@@ -3,7 +3,6 @@ lands after the tag for the current version, instead of skipping silently.
 Renders each release template variant and runs its real step under bash."""
 from __future__ import annotations
 
-import os
 import shutil
 import subprocess
 import sys
@@ -11,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-from tests.conftest import REPO_ROOT
+from tests.conftest import REPO_ROOT, git, git_env
 
 yaml = pytest.importorskip("yaml")
 pytest.importorskip("jinja2")
@@ -47,10 +46,7 @@ def steps(tmp_path_factory) -> dict[str, dict]:
 
 
 def _git(repo: Path, *args: str) -> None:
-    subprocess.run(
-        ["git", "-c", "user.name=t", "-c", "user.email=t@example.invalid", *args],
-        cwd=repo, check=True, capture_output=True,
-    )
+    git(repo, *args)
 
 
 def _run(tmp_path: Path, step: dict, after_tag: list[str]) -> tuple[int, str]:
@@ -64,7 +60,7 @@ def _run(tmp_path: Path, step: dict, after_tag: list[str]) -> tuple[int, str]:
     _git(repo, "tag", "v1.4.0")
     for message in after_tag:
         _git(repo, "commit", "-q", "--allow-empty", "-m", message)
-    env = {**os.environ, "VERSION": "1.4.0"}
+    env = git_env(VERSION="1.4.0")
     proc = subprocess.run([bash, "-c", step["run"]], cwd=repo, env=env, capture_output=True, text=True)
     return proc.returncode, proc.stdout + proc.stderr
 

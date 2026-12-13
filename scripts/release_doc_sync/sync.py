@@ -35,14 +35,20 @@ semantics):
 
 The ``rc=1`` "made a change" signal is informational; the calling action
 treats both ``rc=0`` and ``rc=1`` as success and only fails on ``rc>=2``.
+
+``--dry-run`` writes nothing and prints a unified diff of each file that
+would change; its exit code is the same as a real run's.
 """
 from __future__ import annotations
 
 import argparse
 import datetime as _dt
+import difflib
 import os
 import re
+import shutil
 import sys
+import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import List, Optional
@@ -428,26 +434,92 @@ def _parse_args(argv: Optional[List[str]] = None) -> argparse.Namespace:
         action="store_true",
         help="Write outputs to $GITHUB_OUTPUT in addition to stdout.",
     )
+    p.add_argument(
+        "--dry-run",
+        action="store_true",
+        help=(
+            "Write nothing; print a unified diff of each file that would "
+            "change. The exit code is the same as a real run (1 = would change)."
+        ),
+    )
     return p.parse_args(argv)
+
+
+_DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+
+
+def _fail(message: str) -> None:
+    """Report a bad argument and exit 2 (tool error). A ``SystemExit`` with a
+    string exits 1, which the action reads as "files changed" (#152)."""
+    print(f"::error::{message}", file=sys.stderr)
+    raise SystemExit(2)
 
 
 def _validate_args(ns: argparse.Namespace) -> None:
     if not _SEMVER_RE.match(ns.plugin_version):
-        raise SystemExit(
-            f"::error::--plugin-version must be MAJOR.MINOR.PATCH; got {ns.plugin_version!r}"
-        )
+        _fail(f"--plugin-version must be MAJOR.MINOR.PATCH; got {ns.plugin_version!r}")
     if not _SEMVER_RE.match(ns.previous_version):
-        raise SystemExit(
-            f"::error::--previous-version must be MAJOR.MINOR.PATCH; got {ns.previous_version!r}"
-        )
+        _fail(f"--previous-version must be MAJOR.MINOR.PATCH; got {ns.previous_version!r}")
     if "/" not in ns.repository:
-        raise SystemExit(
-            f"::error::--repository must be owner/name; got {ns.repository!r}"
-        )
+        _fail(f"--repository must be owner/name; got {ns.repository!r}")
     if not ns.repo_path.is_dir():
-        raise SystemExit(
-            f"::error::--repo-path does not exist or is not a directory: {ns.repo_path}"
-        )
+        _fail(f"--repo-path does not exist or is not a directory: {ns.repo_path}")
+    if ns.date is not None:
+        valid = bool(_DATE_RE.match(ns.date))
+        if valid:
+            try:
+                _dt.date.fromisoformat(ns.date)
+            except ValueError:
+                valid = False
+        if not valid:
+            _fail(f"--date must be a real YYYY-MM-DD date; got {ns.date!r}")
+
+
+_DOC_NAMES = ("CHANGELOG.md", "CLAUDE.md", "ROADMAP.md")
+
+
+def _dry_run(repo_path: Path, **kwargs: str) -> SyncResult:
+    """Run the sync on copies of the docs and print a unified diff per file
+    that would change. Nothing under ``repo_path`` is written."""
+    # A non-UTF-8 console (Windows cp1252) must not turn a diff of non-ASCII
+    # doc text into a tool error.
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(errors="backslashreplace")
+    with tempfile.TemporaryDirectory(prefix="release-doc-sync-") as tmp:
+        scratch = Path(tmp)
+        for name in _DOC_NAMES:
+            src = repo_path / name
+            if src.is_file():
+                shutil.copyfile(src, scratch / name)
+        result = sync_repo(scratch, **kwargs)
+        for fr in (result.changelog, result.claude, result.roadmap):
+            if not fr.changed:
+                continue
+            name = fr.path.name
+            before = (repo_path / name).read_text(encoding="utf-8")
+            after = fr.path.read_text(encoding="utf-8")
+            sys.stdout.writelines(
+                difflib.unified_diff(
+                    before.splitlines(keepends=True),
+                    after.splitlines(keepends=True),
+                    fromfile=f"a/{name}",
+                    tofile=f"b/{name}",
+                )
+            )
+            print()
+
+    def _real(fr: FileResult) -> FileResult:
+        return FileResult(path=repo_path / fr.path.name, action=fr.action, detail=fr.detail)
+
+    changelog, claude, roadmap = (
+        _real(result.changelog), _real(result.claude), _real(result.roadmap)
+    )
+    return SyncResult(
+        changelog=changelog,
+        claude=claude,
+        roadmap=roadmap,
+        files_changed=[r.path for r in (changelog, claude, roadmap) if r.changed],
+    )
 
 
 def _print_result(result: SyncResult) -> None:
@@ -484,17 +556,22 @@ def main(argv: Optional[List[str]] = None) -> int:
     _validate_args(ns)
 
     release_date = ns.date or _dt.datetime.now(_dt.timezone.utc).date().isoformat()
+    kwargs = dict(
+        plugin_version=ns.plugin_version,
+        previous_version=ns.previous_version,
+        repository=ns.repository,
+        release_date=release_date,
+    )
 
+    # UnicodeDecodeError (a non-UTF-8 doc) is a ValueError; without this it
+    # is an uncaught traceback, exit 1, which the action reads as success.
     try:
-        result = sync_repo(
-            ns.repo_path,
-            plugin_version=ns.plugin_version,
-            previous_version=ns.previous_version,
-            repository=ns.repository,
-            release_date=release_date,
-        )
-    except OSError as exc:
-        print(f"::error::I/O failure during sync: {exc}", file=sys.stderr)
+        if ns.dry_run:
+            result = _dry_run(ns.repo_path, **kwargs)
+        else:
+            result = sync_repo(ns.repo_path, **kwargs)
+    except (OSError, ValueError) as exc:
+        print(f"::error::release-doc-sync failed: {exc}", file=sys.stderr)
         return 2
 
     _print_result(result)

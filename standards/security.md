@@ -88,7 +88,7 @@ Tool repos built via `site-template/build_site.py` inherit the same rules:
 
 ## Contributor security hygiene
 
-- Commits must be signed via DCO (see [licensing.md](licensing.md)). The GitHub DCO App enforces this.
+- Commits must be signed off under the DCO (see [licensing.md](licensing.md) for enforcement options). Where no DCO App or check is installed, the maintainer checks sign-off at review.
 - Branch protection on `main` requires PR review, passing CI, and no force pushes.
 - Maintainers use 2FA on their GitHub accounts. Organizations enforce this at the org level.
 

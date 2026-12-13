@@ -45,7 +45,7 @@
 # =============================================================================
 
 name: 'Release doc sync'
-description: 'Align CHANGELOG.md, CLAUDE.md, and ROADMAP.md with the new plugin.json version after an auto-release.'
+description: 'Align CHANGELOG.md, CLAUDE.md, and ROADMAP.md with the new plugin.json version in tool repos that still use the legacy commit-on-release model.'
 author: 'TMHSDigital'
 
 inputs:
@@ -75,6 +75,10 @@ inputs:
     description: 'Path inside GITHUB_WORKSPACE that points at the caller checkout. Defaults to "." (root).'
     required: false
     default: '.'
+  dry-run:
+    description: 'When "true", write nothing and print a unified diff of each doc file that would change. Outputs are still set, describing what a real run would do.'
+    required: false
+    default: 'false'
 
 outputs:
   changed:
@@ -153,11 +157,15 @@ runs:
         REPOSITORY: ${{ inputs.repository != '' && inputs.repository || github.repository }}
         RELEASE_DATE: ${{ inputs.release-date }}
         CALLER_PATH: ${{ github.workspace }}/${{ inputs.caller-path }}
+        DRY_RUN: ${{ inputs.dry-run }}
       run: |
         set +e
         EXTRA_ARGS=()
         if [ -n "$RELEASE_DATE" ]; then
           EXTRA_ARGS+=(--date "$RELEASE_DATE")
+        fi
+        if [ "$DRY_RUN" = "true" ]; then
+          EXTRA_ARGS+=(--dry-run)
         fi
 
         python scripts/release_doc_sync/sync.py \

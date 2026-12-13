@@ -30,7 +30,7 @@ Standards and conventions for building Cursor IDE plugins, MCP servers, and deve
 
 1. **Derived artifacts are generated, not edited** - `registry.json` is the single source of truth. The README tables, catalog site, and About section are emitted from it. Manual edits drift and get overwritten.
 2. **Single branch** - All repos use `main` only. No develop, staging, or release branches.
-3. **Conventional commits** - Every commit follows the conventional format. Release workflows parse them to determine version bumps.
+3. **Conventional commits** - Every commit follows the conventional format. Commit types guide the version bump the author makes in the PR; release workflows only tag it.
 4. **AI-agent friendly** - Every repo includes `AGENTS.md` and `.cursorrules`. Standards docs are written so an agent can apply them without guessing.
 5. **Inbound DCO, outbound CC-BY-NC-ND-4.0** - Contributors sign off under the Developer Certificate of Origin and grant a broader inbound license so the project can accept pull requests under its outbound license. See [licensing.md](licensing.md).
 6. **Scope gate** - Tools must be developer-facing, Cursor or MCP native, and actively maintained. See [scope.md](scope.md).

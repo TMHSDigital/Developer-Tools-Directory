@@ -47,9 +47,10 @@ def test_rmtree_removes_read_only_files(tmp_path):
     "exc",
     [subprocess.TimeoutExpired(cmd="gh repo view", timeout=60), FileNotFoundError("gh")],
 )
-def test_fetch_repo_returns_none_instead_of_raising(monkeypatch, capsys, exc):
+def test_fetch_repo_returns_error_instead_of_raising(monkeypatch, capsys, exc):
     monkeypatch.setattr(cfa.subprocess, "run", _raise(exc))
-    assert cfa.fetch_repo("TMHSDigital/X") is None
+    live = cfa.fetch_repo("TMHSDigital/X")
+    assert live == {"error": str(exc)}
     assert "TMHSDigital/X" in capsys.readouterr().err
-    # compare() already reports None as an unreadable repo, so the report goes on.
-    assert cfa.compare({"repo": "TMHSDigital/X"}, None)
+    # compare() reports it as an unreadable repo with the cause, so the report goes on.
+    assert cfa.compare({"repo": "TMHSDigital/X"}, live) == [f"{cfa.UNREADABLE}: {exc}"]
