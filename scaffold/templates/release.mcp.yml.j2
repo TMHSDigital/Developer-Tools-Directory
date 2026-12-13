@@ -38,15 +38,21 @@ jobs:
         id: ver
         run: |
           v=$(node -p "require('./package.json').version")
+          if ! [[ "$v" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::package.json version is not MAJOR.MINOR.PATCH"
+            exit 1
+          fi
           echo "version=$v" >> "$GITHUB_OUTPUT"
           echo "package.json version: $v"
 
       - name: Check if tag already exists
         id: check
+        env:
+          VERSION: ${{ steps.ver.outputs.version }}
         run: |
-          if git rev-parse "v${{ steps.ver.outputs.version }}" >/dev/null 2>&1; then
+          if git rev-parse "v$VERSION" >/dev/null 2>&1; then
             echo "skip=true" >> "$GITHUB_OUTPUT"
-            echo "Tag v${{ steps.ver.outputs.version }} exists; nothing to release."
+            echo "Tag v$VERSION exists; nothing to release."
           else
             echo "skip=false" >> "$GITHUB_OUTPUT"
           fi
@@ -124,9 +130,10 @@ jobs:
         if: steps.check.outputs.skip == 'false'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ steps.ver.outputs.version }}
         run: |
           set -euo pipefail
-          v="${{ steps.ver.outputs.version }}"
+          v="$VERSION"
           IFS='.' read -r major minor _patch <<< "$v"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
