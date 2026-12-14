@@ -103,7 +103,7 @@ Markdown documents defining conventions for every tool repo. The index in [`stan
 | Steam Cursor Plugin | Plugin | 30 | 9 | 26 |
 | Steam MCP Server | MCP Server | 0 | 0 | 45 |
 | Developer Tools MCP | MCP Server | 0 | 0 | 7 |
-| CFX MCP | MCP Server | 0 | 0 | 5 |
+| CFX MCP | MCP Server | 0 | 0 | 7 |
 | Blender Developer Tools | Plugin | 26 | 26 | 0 |
 | Local AI MCP | MCP Server | 0 | 0 | 22 |
 | Screencast MCP | MCP Server | 0 | 0 | 63 |
@@ -113,7 +113,7 @@ Markdown documents defining conventions for every tool repo. The index in [`stan
 <!-- registry:tools:end -->
 
 <!-- registry:stats:start -->
-**Totals:** 204 skills, 97 rules, 520 MCP tools across 17 repos
+**Totals:** 204 skills, 97 rules, 522 MCP tools across 17 repos
 <!-- registry:stats:end -->
 
 ## Development Workflow
