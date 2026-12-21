@@ -47,6 +47,7 @@ Notable changes to the Developer Tools Directory meta-repo. The format follows [
 
 ### Fixed
 
+- `sync_from_registry.py` stops with an error naming the file when `docs/search-index.json` exists but cannot be parsed, instead of treating it as empty and rewriting it with empty skill, rule and tool lists (#163).
 - `drift_check` CLI: with no `--config`, the default config is read from the meta repo's `standards/`, not from the current directory, so a local run from a tool repo applies the same rules as CI; a missing config is now a warning (#153).
 - Meta `release.yml` resumes a release whose tag was pushed but whose GitHub Release was never created (a run that failed part-way), instead of treating it as released and no-oping on every later run (#287).
 - Meta `release.yml` fails, listing the commits, when a `feat:` or `fix:` lands under an already-released `VERSION` (two PRs made the same bump), instead of shipping it in no release (#282).
