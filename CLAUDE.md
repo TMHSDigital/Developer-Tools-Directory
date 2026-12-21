@@ -96,14 +96,14 @@ Markdown documents defining conventions for every tool repo. The index in [`stan
 | CFX Developer Tools | Plugin | 10 | 6 | 11 |
 | Unity Developer Tools | Plugin | 18 | 8 | 5 |
 | Docker Developer Tools | Plugin | 17 | 10 | 150 |
-| Home Lab Developer Tools | Plugin | 22 | 11 | 57 |
+| Home Lab Developer Tools | Plugin | 22 | 11 | 58 |
 | Mobile App Developer Tools | Plugin | 43 | 12 | 36 |
 | Plaid Developer Tools | Plugin | 17 | 7 | 30 |
 | Monday Cursor Plugin | Plugin | 21 | 8 | 44 |
 | Steam Cursor Plugin | Plugin | 30 | 9 | 26 |
 | Steam MCP Server | MCP Server | 0 | 0 | 45 |
 | Developer Tools MCP | MCP Server | 0 | 0 | 7 |
-| CFX MCP | MCP Server | 0 | 0 | 5 |
+| CFX MCP | MCP Server | 0 | 0 | 7 |
 | Blender Developer Tools | Plugin | 26 | 26 | 0 |
 | Local AI MCP | MCP Server | 0 | 0 | 22 |
 | Screencast MCP | MCP Server | 0 | 0 | 63 |
@@ -113,7 +113,7 @@ Markdown documents defining conventions for every tool repo. The index in [`stan
 <!-- registry:tools:end -->
 
 <!-- registry:stats:start -->
-**Totals:** 204 skills, 97 rules, 520 MCP tools across 17 repos
+**Totals:** 204 skills, 97 rules, 523 MCP tools across 17 repos
 <!-- registry:stats:end -->
 
 ## Development Workflow
