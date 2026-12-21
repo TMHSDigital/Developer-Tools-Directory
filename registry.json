@@ -93,7 +93,7 @@
     "homepage": "https://tmhsdigital.github.io/Home-Lab-Developer-Tools/",
     "skills": 22,
     "rules": 11,
-    "mcpTools": 57,
+    "mcpTools": 58,
     "extras": {},
     "npm": "@tmhs/homelab-mcp",
     "topics": [
@@ -272,7 +272,7 @@
     "homepage": "https://tmhsdigital.github.io/cfx-mcp/",
     "skills": 0,
     "rules": 0,
-    "mcpTools": 5,
+    "mcpTools": 7,
     "extras": {},
     "topics": [],
     "status": "experimental",
