@@ -327,6 +327,14 @@ def _build_snapshots(
     many seconds of the first one are recorded as failures without being
     cloned, so one stalled repo cannot cost the whole report (#307).
     """
+    if config_path is None:
+        config_path = meta_repo_path / "standards" / "drift-checker.config.json"
+        if not config_path.is_file():
+            print(
+                f"warning: config not found at {config_path}; using permissive defaults",
+                file=sys.stderr,
+            )
+
     try:
         cfg = load_config(config_path)
     except ConfigError as exc:
