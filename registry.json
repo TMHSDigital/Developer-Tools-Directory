@@ -161,13 +161,13 @@
     "hasCI": true
   },
   {
-    "name": "Monday Cursor Plugin",
-    "repo": "TMHSDigital/Monday-Cursor-Plugin",
+    "name": "Monday Developer Tools",
+    "repo": "TMHSDigital/Monday-Developer-Tools",
     "slug": "monday-cursor-plugin",
     "description": "Cursor IDE plugin for Monday.com with boards, items, sprints, docs, dashboards, and GraphQL",
     "type": "cursor-plugin",
     "category": "productivity",
-    "homepage": "https://tmhsdigital.github.io/Monday-Cursor-Plugin/",
+    "homepage": "https://tmhsdigital.github.io/Monday-Developer-Tools/",
     "skills": 21,
     "rules": 8,
     "mcpTools": 44,
@@ -186,13 +186,13 @@
     "hasCI": true
   },
   {
-    "name": "Steam Cursor Plugin",
-    "repo": "TMHSDigital/Steam-Cursor-Plugin",
+    "name": "Steam Developer Tools",
+    "repo": "TMHSDigital/Steam-Developer-Tools",
     "slug": "steam-cursor-plugin",
     "description": "Steam and Steamworks integration for Cursor IDE for game developers, modders, and power users",
     "type": "cursor-plugin",
     "category": "game-dev",
-    "homepage": "https://tmhsdigital.github.io/Steam-Cursor-Plugin/",
+    "homepage": "https://tmhsdigital.github.io/Steam-Developer-Tools/",
     "skills": 30,
     "rules": 9,
     "mcpTools": 26,

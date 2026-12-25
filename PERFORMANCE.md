@@ -12,8 +12,8 @@
 |------|:-----------:|:-------------:|:--------------:|:---:|
 | [Directory Catalog](https://tmhsdigital.github.io/Developer-Tools-Directory/) | 70 | 95 | 96 | 100 |
 | [Docker Developer Tools](https://tmhsdigital.github.io/Docker-Developer-Tools/) | 86 | 95 | 100 | 100 |
-| [Steam Cursor Plugin](https://tmhsdigital.github.io/Steam-Cursor-Plugin/) | 68 | 95 | 100 | 100 |
-| [Monday Cursor Plugin](https://tmhsdigital.github.io/Monday-Cursor-Plugin/) | 84 | 95 | 100 | 100 |
+| [Steam Developer Tools](https://tmhsdigital.github.io/Steam-Developer-Tools/) | 68 | 95 | 100 | 100 |
+| [Monday Developer Tools](https://tmhsdigital.github.io/Monday-Developer-Tools/) | 84 | 95 | 100 | 100 |
 | [Home Lab Developer Tools](https://tmhsdigital.github.io/Home-Lab-Developer-Tools/) | 83 | 95 | 100 | 100 |
 
 ## Optimizations Applied (v1.4.0)
