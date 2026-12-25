@@ -99,8 +99,8 @@ Markdown documents defining conventions for every tool repo. The index in [`stan
 | Home Lab Developer Tools | Plugin | 22 | 11 | 57 |
 | Mobile App Developer Tools | Plugin | 43 | 12 | 36 |
 | Plaid Developer Tools | Plugin | 17 | 7 | 30 |
-| Monday Cursor Plugin | Plugin | 21 | 8 | 44 |
-| Steam Cursor Plugin | Plugin | 30 | 9 | 26 |
+| Monday Developer Tools | Plugin | 21 | 8 | 44 |
+| Steam Developer Tools | Plugin | 30 | 9 | 26 |
 | Steam MCP Server | MCP Server | 0 | 0 | 45 |
 | Developer Tools MCP | MCP Server | 0 | 0 | 7 |
 | CFX MCP | MCP Server | 0 | 0 | 5 |
